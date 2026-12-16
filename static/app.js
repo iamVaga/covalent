@@ -191,8 +191,17 @@ function render() {
     ) +
     btn("notifications", "", "bell", "bell ghost");
   const actions = [
-    period() + btn("discover", "Run discovery", "scan-line", "primary"),
-    btn("discover", "Run discovery", "scan-line", "primary"),
+    period() +
+      (S.preview
+        ? btn("market", "Live research", "radio", "primary")
+        : btn("discover", "Run discovery", "scan-line", "primary")),
+    (S.preview ? btn("market", "Live research", "radio") : "") +
+      btn(
+        "discover",
+        S.preview ? "Simulate discovery" : "Run discovery",
+        "scan-line",
+        "primary",
+      ),
     btn("company", "Add company", "plus", "primary"),
     "",
     btn("student", "Add profile", "user-plus", "primary"),
@@ -1064,6 +1073,72 @@ async function office(path) {
   if (!r.ok) throw Error(j.detail || "Provider failed");
   return j;
 }
+async function showMarket() {
+  show("Live employer research", empty("Reading public job boards…"));
+  const response = await fetch("/market", { credentials: "omit" });
+  if (!response.ok) throw Error("Public listings unavailable");
+  const data = await response.json();
+  if (!dialog.open) return;
+  const india = data.jobs.filter((j) => j.india).length;
+  show(
+    "Live employer research",
+    '<div class="stack"><div class="flex wrap">' +
+      tag("Public listings", "green") +
+      tag(india + " in India") +
+      tag(data.jobs.length + " role matches") +
+      "</div><p>Checked " +
+      stamp(data.retrieved) +
+      " IST · " +
+      data.boards.map(e).join(" · ") +
+      "</p><p>Read-only results from official job boards. These vacancies are separate from your demo. Review seniority, compensation and eligibility on each source before acting. Skills are keyword matches.</p>" +
+      (data.failed.length
+        ? '<div class="notice">Unavailable · ' +
+          data.failed.map(e).join(", ") +
+          "</div>"
+        : "") +
+      '<div class="tools"><input id="market-query" placeholder="Search titles and employers"><button type="button" id="india-only">India only</button></div><div id="real-results"></div></div>',
+  );
+  let only = false;
+  const draw = () => {
+    const q = $("#market-query").value.toLowerCase();
+    $("#real-results").innerHTML =
+      data.jobs
+        .filter(
+          (j) =>
+            (!only || j.india) &&
+            [j.role, j.employer, j.city, ...j.skills]
+              .join(" ")
+              .toLowerCase()
+              .includes(q),
+        )
+        .map((j) =>
+          item(
+            '<div class="row wrap"><div><b>' +
+              e(j.employer) +
+              " · " +
+              e(j.role) +
+              "</b><br><small>" +
+              e(j.city) +
+              " · Published " +
+              date(j.published) +
+              " · " +
+              (j.years == null ? "Experience unknown" : e(j.years) + " years") +
+              ' · Pay unknown</small></div><a target="_blank" rel="noopener noreferrer" href="' +
+              e(j.source) +
+              '">View listing ↗</a></div>' +
+              j.skills.map((skill) => tag(skill)).join(" "),
+          ),
+        )
+        .join("") || empty("No matching listings");
+  };
+  $("#market-query").oninput = draw;
+  $("#india-only").onclick = () => {
+    only = !only;
+    $("#india-only").textContent = only ? "All locations" : "India only";
+    draw();
+  };
+  draw();
+}
 function integrations() {
   const o = S.office;
   if (S.demo || !o?.available) return "";
@@ -1555,7 +1630,8 @@ document.addEventListener("click", async (ev) => {
   let a = t.dataset.a,
     i = +t.dataset.id || 0;
   try {
-    if (["google", "microsoft"].includes(a))
+    if (a === "market") await showMarket();
+    else if (["google", "microsoft"].includes(a))
       location.assign((await office("connect/" + a)).url);
     else if (["sync", "disconnect", "email", "calendar"].includes(a)) {
       if (

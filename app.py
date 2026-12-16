@@ -1,4 +1,4 @@
-import routes, live, integrations as io, research, httpx
+import routes, live, integrations as io, research, httpx, market
 from storage import Postgres
 from engine import *
 from providers import Demo, greenhouse
@@ -247,9 +247,17 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 
 
+@app.get("/market")
+def market_feed():
+    check(
+        PREVIEW or os.getenv("PUBLIC_MARKET") == "1", "Public market feed disabled", 404
+    )
+    return market.snapshot()
+
+
 @app.middleware("http")
 async def security(req: Request, call_next):
-    if PREVIEW:
+    if PREVIEW and req.url.path.startswith("/api"):
         sid = req.cookies.get("cv_demo", "")
         req.state.workspace = (
             sid if re.fullmatch("[a-f0-9]{40}", sid) else secrets.token_hex(20)

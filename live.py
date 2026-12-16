@@ -42,6 +42,7 @@ def reserve(db, key, c, user):
 
 def send(db, x, d, user, execute, guard, update):
     check(d["state"] in ["Approved", "Scheduled"], "Human approval required")
+    check(os.getenv("OUTBOUND") == "approved", "External outreach disabled", 403)
     io.policy(d["recipient"])
     synchronize(db, execute)
     current = db.execute("SELECT state FROM drafts WHERE id=?", (d["id"],)).fetchone()
@@ -83,6 +84,7 @@ def invite(db, x, p, user):
         p.get("confirmed") is True and p.get("recipient") == x["email"],
         "Confirm invitation recipient",
     )
+    check(os.getenv("OUTBOUND") == "approved", "External invitations disabled", 403)
     io.policy(x["email"])
     cfg = rows(db, "config")[0]
     check(not cfg["paused"], "Sending paused")
