@@ -18,7 +18,10 @@ class Postgres:
         import psycopg
 
         self.conn = psycopg.connect(
-            os.environ["DATABASE_URL"], connect_timeout=8, row_factory=factory
+            os.environ["DATABASE_URL"],
+            connect_timeout=8,
+            row_factory=factory,
+            prepare_threshold=None,
         )
         self.schema = "cv_" + hashlib.sha256(org.encode()).hexdigest()[:32]
         self.begin()
@@ -34,7 +37,10 @@ class Postgres:
                 "SELECT 1 FROM schema_versions WHERE version=2"
             ).fetchone():
                 return
-        self.conn.execute("CREATE SCHEMA IF NOT EXISTS " + self.schema)
+        if not self.conn.execute(
+            "SELECT to_regnamespace(%s)", (self.schema,)
+        ).fetchone()[0]:
+            self.conn.execute("CREATE SCHEMA IF NOT EXISTS " + self.schema)
         for statement in script.split(";"):
             q = statement.strip()
             if not q or q.startswith("PRAGMA"):

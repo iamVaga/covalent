@@ -253,6 +253,12 @@ class Flow(unittest.TestCase):
         self.post("/office/calendar")
         self.post("/office/calendar", 0, 409)
 
+    def test_sender_lock(self):
+        with patch.dict(os.environ, SELF_ONLY="1", OUTBOUND="approved"):
+            with self.assertRaises(a.HTTPException):
+                io.policy("talent@vendor.example")
+            io.policy(self.sender)
+
     def test_slot_conflict(self):
         self.connect()
         self.occupied = True

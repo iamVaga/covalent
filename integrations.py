@@ -188,6 +188,7 @@ def enabled():
 def policy(to):
     check(
         enabled()
+        and (not os.getenv("SELF_ONLY") or to.lower() == os.environ["SENDER"].lower())
         and (
             os.environ["OUTBOUND"] == "approved"
             or to.lower() == os.environ["SENDER"].lower()

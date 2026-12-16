@@ -227,7 +227,7 @@ def worker(stop):
 
 @asynccontextmanager
 async def lifespan(app):
-    if not DEMO and os.getenv("BOARDS") and accounts:
+    if not DEMO and os.getenv("BOARDS") and accounts and not os.getenv("VERCEL"):
         for org in {u["org"] for u in accounts.values()}:
             with database(org) as db:
                 for board in list(json.loads(os.environ["BOARDS"]))[:100]:
@@ -235,7 +235,7 @@ async def lifespan(app):
                         "INSERT INTO jobs VALUES(NULL,?,'Queued',0,?) ON CONFLICT(board) DO NOTHING",
                         (board, now()),
                     )
-    if PREVIEW:
+    if os.getenv("VERCEL"):
         yield
         return
     stop = threading.Event()
@@ -247,16 +247,56 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 
 
+if not DEMO and accounts:
+    from fastapi.responses import FileResponse
+
+    @app.get("/")
+    def private_home(a=Depends(auth)):
+        return FileResponse(ROOT / "static" / "index.html")
+
+
 @app.get("/market")
-def market_feed():
+def market_feed(request: Request):
+    if (
+        not DEMO
+        and os.getenv("CRON_SECRET")
+        and secrets.compare_digest(
+            request.headers.get("authorization", ""),
+            "Bearer " + os.environ["CRON_SECRET"],
+        )
+    ):
+        for org in {u["org"] for u in accounts.values()}:
+            with database(org) as db:
+                for board in list(json.loads(os.getenv("BOARDS", "{}")))[:100]:
+                    db.execute(
+                        "INSERT INTO jobs VALUES(NULL,?,'Queued',0,?) ON CONFLICT(board) DO NOTHING",
+                        (board, now()),
+                    )
+            for _ in range(min(10, len(json.loads(os.getenv("BOARDS", "{}"))) + 1)):
+                tick(org)
+        return {"ok": True}
     check(
         PREVIEW or os.getenv("PUBLIC_MARKET") == "1", "Public market feed disabled", 404
     )
     return market.snapshot()
 
 
+@app.post("/tasks/step")
+def step(a=Depends(auth)):
+    check(not DEMO and a[1] == "admin", "Administrator required", 403)
+    tick(a[0])
+    return "Worker cycle complete"
+
+
 @app.middleware("http")
 async def security(req: Request, call_next):
+    if (
+        os.getenv("VERCEL")
+        and not DEMO
+        and not os.getenv("DATABASE_URL")
+        and req.url.path != "/healthz"
+    ):
+        return JSONResponse({"detail": "Database not configured"}, 503)
     if PREVIEW and req.url.path.startswith("/api"):
         sid = req.cookies.get("cv_demo", "")
         req.state.workspace = (

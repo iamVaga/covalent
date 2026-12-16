@@ -1557,6 +1557,19 @@ async function submit(a, i, p = {}) {
   )
     return;
   let message = await api(a, i, p);
+  if (a === "discover" && !S.demo) {
+    let count = Math.min(10, Math.max(1, S.jobs.length));
+    for (let j = 0; j < count; j++) {
+      toast("Checking employer sources · " + (j + 1) + " / " + count);
+      const r = await fetch("/tasks/step", {
+        method: "POST",
+        headers: { "X-Covalent": "1" },
+        body: "{}",
+      });
+      if (!r.ok) throw Error("Research worker unavailable");
+    }
+    message = "Research cycle complete. See Agent Activity for results.";
+  }
   await load();
   dialog.close();
   render();
