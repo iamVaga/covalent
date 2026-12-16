@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: covalent
+    runtime: docker
+    plan: free
+    region: singapore
+    autoDeployTrigger: checksPass
+    healthCheckPath: /healthz
+    envVars:
+      - key: MODE
+        value: research
+      - key: OUTBOUND
+        value: "off"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: covalent-db
+          property: connectionString
+      - key: ACCOUNTS
+        sync: false
+      - key: TOKEN_KEY
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: SENDER
+        sync: false
+      - key: BOARDS
+        value: "{}"
+databases:
+  - name: covalent-db
+    region: singapore
+    plan: free
+    ipAllowList: []

@@ -1,3 +1,5 @@
+import routes, live, integrations as io, research, httpx
+from storage import Postgres
 from engine import *
 from providers import Demo, greenhouse
 import sqlite3, secrets, threading, time
@@ -21,10 +23,11 @@ limits = {}
 
 def auth(request: Request, credentials=Depends(basic)):
     if accounts:
+        key = ("login", request.client.host, int(time.time() / 60))
+        check(limits.get(key, 0) < 30, "Login rate limit", 429)
         a = accounts.get(credentials.username) if credentials else None
-        if not a or not secrets.compare_digest(
-            credentials.password.encode(), a["password"].encode()
-        ):
+        if not a or not routes.verify(credentials.password, a):
+            limits[key] = limits.get(key, 0) + 1
             raise HTTPException(401, "Sign in", headers={"WWW-Authenticate": "Basic"})
         return a["org"], a["role"], credentials.username
     check(
@@ -40,11 +43,15 @@ def auth(request: Request, credentials=Depends(basic)):
 @contextmanager
 def database(org):
     check(re.fullmatch("[a-z0-9_-]+", org), "Invalid organization")
-    DATA.mkdir(exist_ok=True)
-    db = sqlite3.connect(
-        DATA / (("demo-" if DEMO else "pilot-") + org + ".sqlite"), timeout=12
-    )
-    db.row_factory = sqlite3.Row
+    check(len(org) <= 60, "Organization too long")
+    if os.getenv("DATABASE_URL") and not DEMO:
+        db = Postgres(org)
+    else:
+        DATA.mkdir(exist_ok=True)
+        db = sqlite3.connect(
+            DATA / (("demo-" if DEMO else "pilot-") + org + ".sqlite"), timeout=12
+        )
+        db.row_factory = sqlite3.Row
     try:
         db.executescript((ROOT / "schema.sql").read_text("utf-8-sig"))
         db.execute("BEGIN IMMEDIATE")
@@ -91,7 +98,8 @@ def guard(db, x, d, cfg):
         "Check current evidence, verified recipient and suppression",
     )
     previous = db.execute(
-        "SELECT MAX(id) FROM drafts WHERE company=? AND state='Delivered'", (c,)
+        "SELECT MAX(id) FROM drafts WHERE company=? AND state IN ('Delivered','Submitted','Uncertain')",
+        (c,),
     ).fetchone()[0]
     replied = db.execute("SELECT 1 FROM responses WHERE company=?", (c,)).fetchone()
     if d["kind"] == "Initial outreach":
@@ -103,7 +111,7 @@ def guard(db, x, d, cfg):
         check(previous and not replied, "Follow-up unavailable")
         check(
             not db.execute(
-                "SELECT 1 FROM drafts WHERE company=? AND state='Delivered' AND json_extract(data,'$.kind')='Follow-up'",
+                "SELECT 1 FROM drafts WHERE company=? AND state IN ('Delivered','Submitted','Uncertain') AND json_extract(data,'$.kind')='Follow-up'",
                 (c,),
             ).fetchone(),
             "Follow-up already delivered",
@@ -114,7 +122,8 @@ def guard(db, x, d, cfg):
 
 
 def deliver(db, x, d, cfg, user):
-    check(DEMO, "Live sending is disabled", 403)
+    if not DEMO:
+        return live.send(db, x, d, user, execute, guard, update)
     check(d["state"] in ["Approved", "Scheduled"], "Approval required")
     guard(db, x, d, cfg)
     check(
@@ -136,10 +145,19 @@ def deliver(db, x, d, cfg, user):
 def tick(org):
     with database(org) as db:
         cfg = settings(db)
-        if not cfg["paused"] and DEMO:
+        if not DEMO and io.account(db) and io.account(db)["synced"] < now(-5 / 1440):
+            try:
+                live.synchronize(db, execute)
+            except Exception as exc:
+                log(
+                    db, None, "Response Intelligence", "Sync failed", type(exc).__name__
+                )
+                return
+        if not cfg["paused"]:
             for d in rows(db, "drafts"):
                 if (
                     d["state"] == "Scheduled"
+                    and (DEMO or io.enabled())
                     and d["due"] <= now()
                     and d["campaign"] not in cfg["hold"]
                 ):
@@ -168,41 +186,9 @@ def tick(org):
         )
     try:
         mapping = json.loads(os.environ["BOARDS"])[job["board"]]
-        s = greenhouse(job["board"], cfg)
+        signals = research.discover(job["board"], mapping, cfg)
         with database(org) as db:
-            if s:
-                d = dict(
-                    name=mapping["name"],
-                    website=mapping["website"],
-                    context="Greenhouse board " + job["board"],
-                    industry="Unknown",
-                    segment="Emerging",
-                    city=s.pop("city"),
-                    role=s.pop("role"),
-                    skills=[],
-                    years=None,
-                    salary=None,
-                    owner=mapping.get("owner", "Unassigned"),
-                )
-                existing = db.execute(
-                    "SELECT id FROM companies WHERE domain=?", (url(d["website"]),)
-                ).fetchone()
-                if not existing:
-                    add(db, d, s)
-                else:
-                    c = existing[0]
-                    db.execute(
-                        "UPDATE companies SET data=json_set(data,'$.role',?,'$.city',?) WHERE id=?",
-                        (d["role"], d["city"], c),
-                    )
-                    db.execute(
-                        "UPDATE signals SET source=?,retrieved=?,data=? WHERE company=?",
-                        (s.pop("source"), now(), json.dumps(s), c),
-                    )
-                    db.execute(
-                        "UPDATE drafts SET state='Review' WHERE company=? AND state='Approved'",
-                        (c,),
-                    )
+            research.analyze(db, job["board"], mapping, settings(db), signals)
             db.execute(
                 "UPDATE jobs SET status='Complete',attempts=0,updated=? WHERE id=?",
                 (now(), job["id"]),
@@ -211,7 +197,7 @@ def tick(org):
                 db,
                 None,
                 "Employer Discovery",
-                "Listing checked" if s else "No matching listing",
+                "Listing checked" if signals else "No matching listing",
                 job["board"],
             )
     except Exception as e:
@@ -224,8 +210,10 @@ def tick(org):
 
 
 def worker(stop):
-    while not stop.wait(15):
-        for org in {a["org"] for a in accounts.values()} or {"sandbox"}:
+    while not stop.wait(30):
+        for org in {a["org"] for a in accounts.values()} or (
+            {"sandbox"} if DEMO else set()
+        ):
             try:
                 tick(org)
             except Exception as e:
@@ -234,6 +222,14 @@ def worker(stop):
 
 @asynccontextmanager
 async def lifespan(app):
+    if not DEMO and os.getenv("BOARDS") and accounts:
+        for org in {u["org"] for u in accounts.values()}:
+            with database(org) as db:
+                for board in list(json.loads(os.environ["BOARDS"]))[:100]:
+                    db.execute(
+                        "INSERT INTO jobs VALUES(NULL,?,'Queued',0,?) ON CONFLICT(board) DO NOTHING",
+                        (board, now()),
+                    )
     stop = threading.Event()
     threading.Thread(target=worker, args=(stop,), daemon=True).start()
     yield
@@ -246,12 +242,20 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 @app.middleware("http")
 async def security(req: Request, call_next):
     if len(limits) > 1000:
-        old = [k for k in limits if k[1] < int(time.time() / 60)]
+        old = [k for k in limits if k[-1] < int(time.time() / 60)]
         for k in old:
             limits.pop(k, None)
     if req.method == "POST":
         if (
+            not DEMO
+            and os.getenv("PUBLIC_URL")
+            and req.headers.get("origin")
+            not in [None, os.environ["PUBLIC_URL"].rstrip("/")]
+        ):
+            return JSONResponse({"detail": "Invalid origin"}, 403)
+        if (
             req.headers.get("x-covalent") != "1"
+            or not req.headers.get("content-length", "").isdigit()
             or int(req.headers.get("content-length", 0)) > 200000
         ):
             return JSONResponse({"detail": "Invalid request"}, 403)
@@ -259,7 +263,15 @@ async def security(req: Request, call_next):
         limits[key] = limits.get(key, 0) + 1
         if limits[key] > 90:
             return JSONResponse({"detail": "Rate limit"}, 429)
-    r = await call_next(req)
+    try:
+        r = await call_next(req)
+    except httpx.HTTPError:
+        return JSONResponse(
+            {
+                "detail": "Provider request failed. Check the account connection and activity log."
+            },
+            502,
+        )
     r.headers.update(
         {
             "Cache-Control": "no-store",
@@ -286,6 +298,20 @@ def state(a=Depends(auth)):
         students = rows(db, "students")
         return dict(
             demo=DEMO,
+            office={}
+            if DEMO or role != "admin"
+            else dict(
+                available=io.available(),
+                account=io.account(db),
+                mode=os.getenv("OUTBOUND", "off"),
+                dispatch=[
+                    dict(v)
+                    for v in db.execute(
+                        "SELECT * FROM dispatch ORDER BY stamp DESC LIMIT 40"
+                    )
+                ],
+            ),
+            evidence=rows(db, "evidence"),
             user=user,
             access=role,
             org=org,
@@ -602,6 +628,9 @@ def execute(db, action, i, p, user):
         if action == "approve":
             check(d["state"] == "Review", "Return draft to review first")
             guard(db, x, d, cfg)
+            if not DEMO:
+                check(io.account(db), "Connect a mailbox first")
+                d["sender"] = io.account(db)["email"]
             state = "Approved"
             action = "Approved"
             detail = json.dumps([i, d["recipient"], d["subject"], d["body"]])
@@ -609,12 +638,17 @@ def execute(db, action, i, p, user):
             state = "Rejected"
         if action == "research":
             state = "Research requested"
+            if x.get("board"):
+                db.execute(
+                    "UPDATE jobs SET status='Queued',attempts=0 WHERE board=? AND status!='Running'",
+                    (x["board"],),
+                )
         if action == "schedule":
             check(
-                DEMO
+                (DEMO or os.getenv("OUTBOUND") == "approved")
                 and d["state"] == "Approved"
                 and datetime.fromisoformat(p["due"]) > datetime.fromisoformat(now()),
-                "Approve first and choose a future demo time",
+                "Approve first and choose a future time",
             )
             guard(db, x, d, cfg)
             state = "Scheduled"
@@ -660,7 +694,7 @@ def execute(db, action, i, p, user):
             if d["kind"] == "Initial outreach":
                 check(
                     not db.execute(
-                        "SELECT 1 FROM drafts WHERE company=? AND state='Delivered'",
+                        "SELECT 1 FROM drafts WHERE company=? AND state IN ('Delivered','Submitted','Uncertain')",
                         (c,),
                     ).fetchone()
                     and not db.execute(
@@ -722,6 +756,8 @@ def execute(db, action, i, p, user):
             )
             if DEMO:
                 detail = provider.invite(p["slot"])
+            elif p.get("invite") is True:
+                detail = live.invite(db, x, p, user)
             else:
                 url(p["confirmation"])
                 check(p["confirmed"] is True, "Verify calendar confirmation")
@@ -754,4 +790,5 @@ def execute(db, action, i, p, user):
     return detail
 
 
+routes.register(app, auth, database, execute, lambda: DEMO, accounts)
 app.mount("/", StaticFiles(directory=ROOT / "static", html=True))

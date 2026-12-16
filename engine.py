@@ -36,7 +36,23 @@ def rows(db, table):
             **{k: v for k, v in dict(r).items() if k != "data"},
             **json.loads(dict(r).get("data", "{}")),
         }
-        for r in db.execute("SELECT * FROM " + table)
+        for r in db.execute(
+            "SELECT * FROM "
+            + table
+            + (
+                " ORDER BY id"
+                if table
+                in (
+                    "responses",
+                    "drafts",
+                    "meetings",
+                    "signals",
+                    "students",
+                    "companies",
+                )
+                else ""
+            )
+        )
     ]
 
 
@@ -241,9 +257,9 @@ def add(db, d, s, contact=None, stamp=None):
         "Check evidence and dates",
     )
     c = db.execute(
-        "INSERT INTO companies VALUES(NULL,?,?,?)",
+        "INSERT INTO companies VALUES(NULL,?,?,?) RETURNING id",
         (domain, d.pop("name").strip(), json.dumps(d)),
-    ).lastrowid
+    ).fetchone()[0]
     db.execute(
         "INSERT INTO signals VALUES(NULL,?,?,?,?)",
         (c, s.pop("source"), stamp, json.dumps(s)),

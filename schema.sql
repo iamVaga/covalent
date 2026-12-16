@@ -12,3 +12,11 @@ CREATE TABLE IF NOT EXISTS meetings(id INTEGER PRIMARY KEY, company INTEGER REFE
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, company INTEGER REFERENCES companies, stamp TEXT, actor TEXT, agent TEXT, action TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, board TEXT UNIQUE, status TEXT, attempts INTEGER DEFAULT 0, updated TEXT);
 PRAGMA user_version=1;
+CREATE TABLE IF NOT EXISTS oauth(state TEXT PRIMARY KEY, actor TEXT, verifier TEXT, provider TEXT, expires TEXT);
+CREATE TABLE IF NOT EXISTS mailbox(id INTEGER PRIMARY KEY, provider TEXT, email TEXT, secret TEXT, synced TEXT);
+CREATE TABLE IF NOT EXISTS receipts(remote TEXT PRIMARY KEY, company INTEGER REFERENCES companies, stamp TEXT);
+CREATE TABLE IF NOT EXISTS dispatch(key TEXT PRIMARY KEY, company INTEGER REFERENCES companies, state TEXT, stamp TEXT, reference TEXT);
+CREATE TABLE IF NOT EXISTS evidence(company INTEGER REFERENCES companies, source TEXT PRIMARY KEY, stamp TEXT, data TEXT);
+CREATE TABLE IF NOT EXISTS schema_versions(version INTEGER PRIMARY KEY);
+INSERT INTO schema_versions VALUES(2) ON CONFLICT(version) DO NOTHING;
+PRAGMA user_version=2;

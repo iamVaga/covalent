@@ -4,3 +4,11 @@ data/
 __pycache__/
 .venv/
 .git/
+.env.*
+!.env.example
+*.pem
+*.key
+*.pw
+*.log
+*.json
+.ruff_cache/

@@ -1,8 +1,8 @@
-"""Adapters accept short-lived tokens from an external credential manager."""
+"""Demo delivery and compatibility adapter for a single Greenhouse vacancy."""
 
-import httpx, os, re
-from email.message import EmailMessage
-from base64 import urlsafe_b64encode
+import httpx, re
+
+
 from engine import now, check, url
 
 
@@ -12,58 +12,6 @@ class Demo:
 
     def invite(self, slot):
         return "Simulated invitation"
-
-
-class Google:
-    def __init__(self, token):
-        self.api = httpx.Client(
-            headers={"Authorization": "Bearer " + token}, timeout=10
-        )
-
-    def inbox(self):
-        return (
-            self.api.get(
-                "https://gmail.googleapis.com/gmail/v1/users/me/messages",
-                params={"q": "in:inbox", "maxResults": 25},
-            )
-            .raise_for_status()
-            .json()
-        )
-
-    def availability(self, start, end):
-        return (
-            self.api.post(
-                "https://www.googleapis.com/calendar/v3/freeBusy",
-                json=dict(timeMin=start, timeMax=end, items=[dict(id="primary")]),
-            )
-            .raise_for_status()
-            .json()
-        )
-
-    def send(self, draft):
-        msg = EmailMessage()
-        msg["From"] = os.environ["SENDER"]
-        msg["To"] = draft["recipient"]
-        msg["Subject"] = draft["subject"]
-        msg.set_content(draft["body"])
-        return (
-            self.api.post(
-                "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-                json={"raw": urlsafe_b64encode(msg.as_bytes()).decode()},
-            )
-            .raise_for_status()
-            .json()["id"]
-        )
-
-    def invite(self, event):
-        return (
-            self.api.post(
-                "https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all",
-                json=event,
-            )
-            .raise_for_status()
-            .json()["id"]
-        )
 
 
 def greenhouse(board, cfg):

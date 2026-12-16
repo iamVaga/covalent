@@ -9,6 +9,9 @@ from engine import classify, match, url, now, HTTPException
 
 class Tests(unittest.TestCase):
     def setUp(self):
+        env = patch.dict(os.environ, DATABASE_URL="", OUTBOUND="off")
+        env.start()
+        self.addCleanup(env.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         a.DATA = Path(tmp.name)
@@ -244,7 +247,7 @@ class Tests(unittest.TestCase):
         self.client.auth = ("a", "test")
         with (
             patch.dict(os.environ, BOARDS='{"test":{}}'),
-            patch.object(a, "greenhouse", side_effect=TimeoutError) as g,
+            patch.object(a.research, "discover", side_effect=TimeoutError) as g,
         ):
             self.assertEqual(len(self.read()["companies"]), 0)
             self.post("discover")

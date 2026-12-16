@@ -85,7 +85,8 @@ let S,
 const company = (id) => X.find((x) => x.id === id),
   related = (arr, x) => arr.filter((y) => y.company === x.id),
   qualified = (x) => x.score >= 70 && x.current && x.coverage >= 60,
-  delivered = (D) => D.filter((d) => d.state === "Delivered"),
+  delivered = (D) =>
+    D.filter((d) => ["Delivered", "Submitted"].includes(d.state)),
   recent = (s, n = days) => s.slice(0, 10) >= ago(n - 1),
   ago = (n) =>
     new Date(Date.parse(S.today.slice(0, 10)) - 864e5 * n)
@@ -180,7 +181,14 @@ function render() {
       "search",
       "search",
     ) +
-    tag(S.demo ? "Synthetic demo" : "Research only", "orange") +
+    tag(
+      S.demo
+        ? "Synthetic demo"
+        : S.office?.mode === "approved"
+          ? "Live workspace"
+          : "Research mode",
+      "orange",
+    ) +
     btn("notifications", "", "bell", "bell ghost");
   const actions = [
     period() + btn("discover", "Run discovery", "scan-line", "primary"),
@@ -385,7 +393,7 @@ function dashboard() {
         pipeline() +
           "<p>" +
           delivered(D).length +
-          " emails delivered · " +
+          (S.demo ? " emails delivered · " : " emails submitted · ") +
           waiting().length +
           " active discussions awaiting coordination</p>",
       ),
@@ -572,7 +580,25 @@ function source(x, ref = x.source) {
         "</a>";
 }
 function evidence(x) {
-  return `<div class="stack"><div class="flex wrap">${tag(!x.current ? "Expired" : x.explicit ? "Confirmed demand" : "Inferred demand", x.current && x.explicit ? "green" : "orange")}${tag(x.confidence + "% confidence")}${score(x)}</div><div class="quote">${e(x.evidence)}</div>${source(x)}<p>Published ${date(x.published)} · Retrieved ${date(x.retrieved)} · Expires ${date(x.expires)}</p><h3>${e(x.name)} · ${e(x.segment)}</h3><p>${e(x.context || "Insufficient evidence")}</p><h3>${x.explicit ? "Role" : "Potential role"} · ${e(x.role)}</h3><p>${e(x.city)} · ${x.years == null ? "Experience unknown" : x.years + " years"} · ${x.salary == null ? "Compensation unknown" : "₹" + x.salary + " LPA"}</p><h3>Proposition · ${e(x.format)}</h3><p>${x.fits.length ? "Assess " + e(x.fits.join(", ")) + " through a work sample for the " + e(x.role) + " team." : "Insufficient evidence of matching capabilities. Clarify requirements first."} ${x.explicit ? "Confirm role scope and hiring timeline." : "Verify hiring plans with the relevant team before proposing recruitment."}</p><p>Project evidence · ${e(x.projects.join(", ") || "Insufficient evidence")}<br>Skill gaps · ${e(x.gaps.join(", ") || (x.skills.length ? "None identified" : "Unknown"))}</p><h3>Engagement strategy</h3><p>${!x.current ? "Refresh the evidence before outreach." : x.blocked ? "Respect contact restrictions." : related(R, x).length ? "Ask the relationship owner to review the latest response." : !x.checked ? "Verify a business channel first." : x.explicit ? "Discuss the role while the hiring signal is current." : "Start with a discovery call to validate demand."} ${x.years > C.years ? "The role may require more experience than the cohort offers." : x.gaps.length ? "Clarify whether the missing skills are essential." : "Validate portfolio depth and start dates."}</p><h3>Stakeholder</h3><p>${e(x.person || "Use the official website")} · ${e(x.title || (x.segment === "High-growth" ? "Founder or hiring manager" : "University relations"))}<br>${e(x.email)} · ${x.checked ? "Verified " + date(x.checked) : "Unverified"}</p>${source(x, x.reference || x.website)}${x.blocked || !x.checked || !x.current ? '<div class="notice">Approval blocked. Check verification, restrictions and source dates. ' + e(x.restriction) + "</div>" : ""}</div>`;
+  return `<div class="stack"><div class="flex wrap">${tag(!x.current ? "Expired" : x.explicit ? "Confirmed demand" : "Inferred demand", x.current && x.explicit ? "green" : "orange")}${tag(x.confidence + "% confidence")}${score(x)}</div><div class="quote">${e(x.evidence)}</div>${source(x)}${(
+    S.evidence || []
+  )
+    .filter((y) => y.company === x.id && y.source !== x.source)
+    .map((y) =>
+      item(
+        tag(y.kind) +
+          (y.kind === "Open roles" ? " · Listing" : " · Inferred") +
+          " · " +
+          date(y.stamp) +
+          "<p>" +
+          e(y.evidence) +
+          "</p>" +
+          source(y),
+      ),
+    )
+    .join(
+      "",
+    )}<p>Published ${date(x.published)} · Retrieved ${date(x.retrieved)} · Expires ${date(x.expires)}</p><h3>${e(x.name)} · ${e(x.segment)}</h3><p>${e(x.context || "Insufficient evidence")}</p><h3>${x.explicit ? "Role" : "Potential role"} · ${e(x.role)}</h3><p>${e(x.city)} · ${x.years == null ? "Experience unknown" : x.years + " years"} · ${x.salary == null ? "Compensation unknown" : "₹" + x.salary + " LPA"}</p><h3>Proposition · ${e(x.format)}</h3><p>${x.fits.length ? "Assess " + e(x.fits.join(", ")) + " through a work sample for the " + e(x.role) + " team." : "Insufficient evidence of matching capabilities. Clarify requirements first."} ${x.explicit ? "Confirm role scope and hiring timeline." : "Verify hiring plans with the relevant team before proposing recruitment."}</p><p>Project evidence · ${e(x.projects.join(", ") || "Insufficient evidence")}<br>Skill gaps · ${e(x.gaps.join(", ") || (x.skills.length ? "None identified" : "Unknown"))}</p><h3>Engagement strategy</h3><p>${!x.current ? "Refresh the evidence before outreach." : x.blocked ? "Respect contact restrictions." : related(R, x).length ? "Ask the relationship owner to review the latest response." : !x.checked ? "Verify a business channel first." : x.explicit ? "Discuss the role while the hiring signal is current." : "Start with a discovery call to validate demand."} ${x.years > C.years ? "The role may require more experience than the cohort offers." : x.gaps.length ? "Clarify whether the missing skills are essential." : "Validate portfolio depth and start dates."}</p><h3>Stakeholder</h3><p>${e(x.person || "Use the official website")} · ${e(x.title || (x.segment === "High-growth" ? "Founder or hiring manager" : "University relations"))}<br>${e(x.email)} · ${x.checked ? "Verified " + date(x.checked) : "Unverified"}</p>${source(x, x.reference || x.website)}${x.blocked || !x.checked || !x.current ? '<div class="notice">Approval blocked. Check verification, restrictions and source dates. ' + e(x.restriction) + "</div>" : ""}</div>`;
 }
 function history(x) {
   return (
@@ -675,13 +701,19 @@ function review(i) {
           btn("reject", "Reject", "", "danger", i) +
           "</div>" +
           (d.state === "Approved"
-            ? S.demo
-              ? btn("send", "Simulate delivery", "send", "primary", i) +
+            ? S.demo || S.office?.mode === "approved"
+              ? btn(
+                  "send",
+                  S.demo ? "Simulate delivery" : "Send approved email",
+                  "send",
+                  "primary",
+                  i,
+                ) +
                 form(
                   "schedule",
                   i,
                   field("due", "Schedule in IST", "", "datetime-local"),
-                  "Schedule simulation",
+                  S.demo ? "Schedule simulation" : "Schedule approved email",
                 )
               : "Live sending disabled"
             : d.state === "Scheduled"
@@ -784,7 +816,7 @@ function campaigns() {
               a.length +
               " messages · " +
               delivered(a).length +
-              " delivered · " +
+              (S.demo ? " delivered · " : " submitted · ") +
               a.filter((d) => d.state === "Review").length +
               " pending</p>" +
               btn(
@@ -825,7 +857,7 @@ function pipeline() {
     X.filter((x) => x.context && qualified(x)).length,
     unique(
       D.filter((d) =>
-        ["Scheduled", "Approved", "Delivered"].includes(d.state),
+        ["Scheduled", "Approved", "Delivered", "Submitted"].includes(d.state),
       ).map((d) => d.company),
     ).length,
     unique(delivered(D).map((d) => d.company)).length,
@@ -1021,8 +1053,61 @@ function cohort() {
     )
   );
 }
+async function office(path) {
+  const r = await fetch("/" + path, {
+    method: "POST",
+    headers: { "X-Covalent": "1" },
+  });
+  const j = await r.json();
+  if (!r.ok) throw Error(j.detail || "Provider failed");
+  return j;
+}
+function integrations() {
+  const o = S.office;
+  if (S.demo || !o?.available) return "";
+  let html = "<p>Outbound policy · " + e(o.mode) + "</p>";
+  if (o.account) {
+    html +=
+      "<p>" +
+      e(o.account.provider) +
+      " · " +
+      e(o.account.email) +
+      " · Last synchronized " +
+      stamp(o.account.synced) +
+      ' IST</p><div class="flex wrap">' +
+      btn("sync", "Sync inbox", "refresh-cw") +
+      btn("disconnect", "Disconnect", "unplug");
+    if (o.mode === "self-test")
+      html +=
+        btn("email", "Test email to self", "mail") +
+        btn("calendar", "Test invitation to self", "calendar");
+    html +=
+      "</div>" +
+      o.dispatch
+        .map((d) =>
+          item(e(d.key) + " · " + e(d.state) + " · " + e(d.reference)),
+        )
+        .join("");
+  } else
+    html +=
+      '<div class="flex">' +
+      (o.available
+        .map((k) =>
+          btn(
+            k,
+            "Connect " +
+              (k === "google" ? "Google Workspace" : "Microsoft 365"),
+            "link",
+          ),
+        )
+        .join("") ||
+        "Configure institutional OAuth credentials on the server.") +
+      "</div>";
+  return panel("Mailbox and calendar", pad(html));
+}
 function settings() {
   return (
+    integrations() +
     '<div class="pair">' +
     panel(
       "Cohort preferences",
@@ -1079,7 +1164,7 @@ function settings() {
           "</h3><p>" +
           (S.demo
             ? "Synthetic demo. Email and calendar actions are simulated."
-            : "Greenhouse research mode. Manual calendar confirmation only. Sending disabled.") +
+            : "Only the approved institutional mailbox can submit messages.") +
           "</p><p>Suppressed addresses · " +
           S.suppression.length +
           "</p>" +
@@ -1385,7 +1470,11 @@ async function submit(a, i, p = {}) {
         remove: "Revoke consent and delete this profile?",
         purge: "Purge expired records?",
         reject: "Reject this draft?",
-        send: "Simulate delivery of the approved draft?",
+        send: S.demo
+          ? "Simulate delivery of the approved draft?"
+          : "Send the saved approved email to " +
+            D.find((d) => d.id === i).recipient +
+            " now?",
       }[a],
     )
   )
@@ -1410,7 +1499,7 @@ async function submit(a, i, p = {}) {
         : a === "reply"
           ? message + " · Follow-ups cancelled"
           : a === "send"
-            ? D.find((d) => d.id === i).state + " · Simulation"
+            ? D.find((d) => d.id === i).state + (S.demo ? " · Simulation" : "")
             : "Saved",
   );
 }
@@ -1464,7 +1553,58 @@ document.addEventListener("click", async (ev) => {
   let a = t.dataset.a,
     i = +t.dataset.id || 0;
   try {
-    if (a === "nav") go(i);
+    if (["google", "microsoft"].includes(a))
+      location.assign((await office("connect/" + a)).url);
+    else if (["sync", "disconnect", "email", "calendar"].includes(a)) {
+      if (
+        ["email", "calendar"].includes(a) &&
+        !confirm(
+          "Send one real " +
+            a +
+            " test only to " +
+            S.office.account.email +
+            "?",
+        )
+      )
+        return;
+      const result = await office("office/" + a);
+      await load();
+      render();
+      toast(result);
+    } else if (
+      a === "book" &&
+      !S.demo &&
+      S.office?.mode === "approved" &&
+      S.office.account
+    ) {
+      const slots = await office("office/slots");
+      const x = company(i);
+      show(
+        "Invite " + e(x.person),
+        slots.length
+          ? form(
+              "book",
+              i,
+              field("slot", "Available 30-minute slots · IST", "", slots) +
+                field("recipient", "Business email", x.email) +
+                field(
+                  "invite",
+                  "Send a real calendar invitation",
+                  false,
+                  "checkbox",
+                ) +
+                field(
+                  "confirmed",
+                  "I approve this invitation",
+                  false,
+                  "checkbox",
+                ),
+              "Approve and send invitation",
+            )
+          : empty("No available times this week"),
+        true,
+      );
+    } else if (a === "nav") go(i);
     else if (a === "close") dialog.close();
     else if (a === "sidebar") document.body.classList.toggle("collapsed");
     else if (a === "open") openCompany(i);
