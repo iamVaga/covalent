@@ -1,3 +1,4 @@
+import discovery, scanner, exports
 import routes, live, integrations as io, research, httpx, market
 from storage import Postgres
 from engine import *
@@ -179,6 +180,8 @@ def tick(org):
                     except HTTPException as e:
                         update(db, d, "Review")
                         log(db, d["company"], "Scheduler", "Review required", e.detail)
+        if scanner.last(db):
+            return
         job = db.execute(
             "SELECT * FROM jobs WHERE (status='Queued' OR (status='Running' AND updated<?) OR (status='Complete' AND updated<?)) AND attempts<3 LIMIT 1",
             (now(-0.01), now(-1)),
@@ -221,6 +224,8 @@ def worker(stop):
         ):
             try:
                 tick(org)
+                if not DEMO:
+                    scanner.step(database, org, True)
             except Exception as e:
                 print("Worker error", type(e).__name__)
 
@@ -266,14 +271,25 @@ def market_feed(request: Request):
         )
     ):
         for org in {u["org"] for u in accounts.values()}:
-            with database(org) as db:
-                for board in list(json.loads(os.getenv("BOARDS", "{}")))[:100]:
-                    db.execute(
-                        "INSERT INTO jobs VALUES(NULL,?,'Queued',0,?) ON CONFLICT(board) DO NOTHING",
-                        (board, now()),
-                    )
-            for _ in range(min(10, len(json.loads(os.getenv("BOARDS", "{}"))) + 1)):
-                tick(org)
+            start = time.monotonic()
+            tick(org)
+            for idx in range(100):
+                run = scanner.step(database, org, idx == 0)
+                if (
+                    not run
+                    or run["status"] != "Running"
+                    or run["lease"]
+                    or time.monotonic() - start > 210
+                ):
+                    break
+                if run["retry"] > now():
+                    delay = (
+                        datetime.fromisoformat(run["retry"])
+                        - datetime.fromisoformat(now())
+                    ).total_seconds()
+                    if delay > 8:
+                        break
+                    time.sleep(max(0, delay))
         return {"ok": True}
     check(
         PREVIEW or os.getenv("PUBLIC_MARKET") == "1", "Public market feed disabled", 404
@@ -297,7 +313,7 @@ async def security(req: Request, call_next):
         and req.url.path != "/healthz"
     ):
         return JSONResponse({"detail": "Database not configured"}, 503)
-    if PREVIEW and req.url.path.startswith("/api"):
+    if PREVIEW and req.url.path.startswith(("/api", "/v2/")):
         sid = req.cookies.get("cv_demo", "")
         req.state.workspace = (
             sid if re.fullmatch("[a-f0-9]{40}", sid) else secrets.token_hex(20)
@@ -381,7 +397,8 @@ def state(a=Depends(auth)):
     with database(org) as db:
         cfg = settings(db)
         students = rows(db, "students")
-        return dict(
+        snapshot = dict(
+            exportNames=list(exports.COLUMNS),
             demo=DEMO,
             preview=PREVIEW,
             office={}
@@ -426,6 +443,7 @@ def state(a=Depends(auth)):
                 for k in ["drafts", "responses", "meetings", "jobs", "suppression"]
             },
         )
+        return discovery.enrich(db, snapshot, students)
 
 
 class Action(BaseModel):
@@ -743,13 +761,24 @@ def execute(db, action, i, p, user):
     else:
         check(x, "Unknown company")
         if action == "contact":
+            if p.get("profile"):
+                check(
+                    re.fullmatch(
+                        r"https://(?:www\.)?linkedin\.com/in/[A-Za-z0-9%_-]+/?",
+                        p["profile"],
+                    ),
+                    "Use a professional LinkedIn profile URL",
+                )
             check(type(p["checked"]) == bool, "Check verification")
             save_contact(
                 db,
                 c,
                 {
-                    k: p[k]
+                    k: p.get(k, "")
                     for k in [
+                        "profile",
+                        "division",
+                        "seniority",
                         "email",
                         "person",
                         "title",
@@ -877,4 +906,91 @@ def execute(db, action, i, p, user):
 
 
 routes.register(app, auth, database, execute, lambda: DEMO, accounts)
+
+
+@app.post("/v2/scan/{cmd}")
+def scan_action(cmd: str, b: Action, a=Depends(auth)):
+    org, role, user = a
+    check(not DEMO and role == "admin", "Research administrator required", 403)
+    if cmd == "step":
+        return scanner.step(database, org)
+    with database(org) as db:
+        try:
+            return scanner.command(db, cmd, b.data, user, settings(db))
+        except (ValueError, TypeError):
+            raise HTTPException(422, "Check scan options")
+
+
+@app.post("/v2/download/{kind}")
+def download(kind: str, b: Action, a=Depends(auth)):
+    result = exports.export(state(a), kind, b.data)
+    with database(a[0]) as db:
+        log(db, None, "Exports", "Downloaded", kind, a[2])
+    return result
+
+
+@app.post("/v2/preferences")
+def scan_preferences(b: Action, a=Depends(auth)):
+    check(a[1] == "admin" and not PREVIEW, "Administrator required", 403)
+    with database(a[0]) as db:
+        cfg = settings(db)
+        opt = discovery.config(cfg)
+        p = b.data
+        for k, limit in dict(
+            budget=500,
+            daily=2000,
+            interval=720,
+            pageSize=100,
+            maxAge=365,
+            minimumFixed=500,
+        ).items():
+            if k in p:
+                check(
+                    type(p[k]) == int
+                    and (0 if k in ["maxAge", "minimumFixed"] else 1) <= p[k] <= limit,
+                    "Check " + k,
+                )
+                opt[k] = p[k]
+        for k in ["enabled", "salesFilter"]:
+            if k in p:
+                check(type(p[k]) == bool, "Invalid setting")
+                opt[k] = p[k]
+
+        def valid(v):
+            return (
+                isinstance(v, list)
+                and len(v) <= 500
+                and all(isinstance(t, str) and 0 < len(t.strip()) <= 150 for t in v)
+            )
+
+        for k in ["locations", "watchlist", "sourceTypes"]:
+            if k in p:
+                check(valid(p[k]), "Invalid list")
+                opt[k] = p[k]
+        if "taxonomy" in p:
+            t = p["taxonomy"]
+            check(
+                isinstance(t, dict)
+                and 0 < len(t) <= 30
+                and valid(list(t))
+                and all(valid(v) and v for v in t.values()),
+                "Invalid families",
+            )
+            opt["taxonomy"] = t
+        if "scoreWeights" in p:
+            w = p["scoreWeights"]
+            check(
+                isinstance(w, list)
+                and len(w) == 8
+                and all(type(n) == int and n >= 0 for n in w)
+                and sum(w) == 100,
+                "Weights must total 100",
+            )
+            opt["scoreWeights"] = w
+        cfg["scanner"] = opt
+        save_cfg(db, cfg)
+        log(db, None, "Market Scanner", "Preferences updated", "Configuration", a[2])
+        return "Saved"
+
+
 app.mount("/", StaticFiles(directory=ROOT / "static", html=True))

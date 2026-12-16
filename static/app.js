@@ -41,16 +41,22 @@ const $ = (q) => document.querySelector(q),
 const names = [
     "Command Centre",
     "Opportunity Radar",
-    "Companies",
-    "Stakeholders",
+    "Employer Intelligence",
+    "Stakeholder Intelligence",
     "Cohort Intelligence",
-    "Campaigns",
-    "Outreach Queue",
+    "Outreach Studio",
+    "Approval Queue",
     "Conversations",
     "Meetings",
     "Analytics",
     "Agent Activity",
     "Settings",
+    "Market Scanner",
+    "Job Intelligence",
+    "Startup Intelligence",
+    "GCC Intelligence",
+    "Exports",
+    "Integrations",
   ],
   symbols = [
     "layout-dashboard",
@@ -65,8 +71,20 @@ const names = [
     "chart-no-axes-combined",
     "activity",
     "settings-2",
+    "scan-line",
+    "briefcase-business",
+    "rocket",
+    "globe",
+    "download",
+    "plug",
   ],
-  positive = ["Interested", "Meeting requested", "Information requested"],
+  positive = [
+    "Interested",
+    "Meeting requested",
+    "Information requested",
+    "Internship opportunity",
+    "Project opportunity",
+  ],
   colors = ["#3c66f2", "#0cab89", "#8b5ce4", "#f29736"];
 let S,
   C,
@@ -84,7 +102,8 @@ let S,
   timer;
 const company = (id) => X.find((x) => x.id === id),
   related = (arr, x) => arr.filter((y) => y.company === x.id),
-  qualified = (x) => x.eligible && x.score >= 70 && x.current && x.coverage >= 60,
+  qualified = (x) =>
+    x.eligible && x.score >= 70 && x.current && x.coverage >= 60,
   delivered = (D) =>
     D.filter((d) => ["Delivered", "Submitted"].includes(d.state)),
   recent = (s, n = days) => s.slice(0, 10) >= ago(n - 1),
@@ -140,10 +159,9 @@ function render() {
   $("aside").innerHTML =
     `<div class="brand" data-a="nav"><svg viewBox="0 0 36 36" fill="none" stroke="#365fea" stroke-width="5" stroke-linecap="round"><path d="M29 10A14 14 0 1 0 29 26M23 14a6.5 6.5 0 1 0 0 8"/><path d="M20 18H33"/></svg>COVALENT</div>
  <button class="org" data-a="nav" data-id="4"><span class="mu avatar">MU</span><span>${e(C.institution)}<br><small>Corporate Relations</small></span><span class="end">${icon("chevrons-up-down")}</span></button>
- <nav>${names
-   .slice(0, 11)
+ <nav>${[0, 12, 13, 2, 1, 14, 15, 3, 4, 5, 6, 7, 8, 9, 16, 17, 10]
    .map(
-     (n, i) =>
+     (i) =>
        ([0, 5, 9].includes(i)
          ? "<label>" +
            { 0: "Workspace", 5: "Engagement", 9: "Insights" }[i] +
@@ -151,7 +169,7 @@ function render() {
          : "") +
        btn(
          "nav",
-         n +
+         names[i] +
            (i === 6 && Q.length
              ? '<span class="count">' + Q.length + "</span>"
              : ""),
@@ -194,7 +212,7 @@ function render() {
     period() +
       (S.preview
         ? btn("market", "Live research", "radio", "primary")
-        : btn("discover", "Run discovery", "scan-line", "primary")),
+        : btn("nav", "Market scanner", "scan-line", "primary", 12)),
     (S.preview ? btn("market", "Live research", "radio") : "") +
       btn(
         "discover",
@@ -217,6 +235,12 @@ function render() {
       C.paused ? "play" : "pause",
       "danger",
     ),
+    btn("nav", "Integrations", "plug", "", 17),
+    btn("nav", "Scan market", "scan-line", "primary", 12),
+    "",
+    "",
+    "",
+    "",
   ];
   const sub = [
     S.preview
@@ -233,9 +257,15 @@ function render() {
     "Conversion, targeting and capability demand across all records.",
     "Execution history and audit trail.",
     "Manage your institutional workspace.",
+    "Plan source checks and inspect every attempt.",
+    "Review distinct vacancies, evidence and cohort fit.",
+    "India-based YC companies and portfolio watchlists.",
+    "Global capability centres and corroborated expansion signals.",
+    "Download the current workspace or the last filtered view.",
+    "Review source coverage, provider access and communication controls.",
   ];
   $("article").innerHTML =
-    `<div class="row title"><div><h1>${names[page]}</h1><p>${sub[page]}</p></div><div class="flex">${actions[page]}</div></div><div class="grid">${C.paused ? '<div class="notice">All sending paused</div>' : ""}${[dashboard, listing, listing, listing, cohort, campaigns, queue, replies, meetings, analytics, activity, settings][page]()}</div>`;
+    `<div class="row title"><div><h1>${names[page]}</h1><p>${sub[page]}</p></div><div class="flex">${actions[page]}</div></div><div class="grid">${C.paused ? '<div class="notice">All sending paused</div>' : ""}${page === 0 ? pulse() : ""}${[dashboard, listing, listing, listing, cohort, campaigns, queue, replies, meetings, analytics, activity, settings, scanView, jobsView, startups, gccView, exportView, providerView][page]()}</div>`;
   icons();
 }
 function period() {
@@ -458,7 +488,7 @@ function table(xs) {
               : related(R, x).length
                 ? "Responded"
                 : d?.state || "New";
-          return `<tr data-a="open" data-id="${x.id}">${people ? "<td><b>" + e(x.person || "No contact") + "</b><small>" + e(x.title) + "</small></td><td>" + e(x.name) + "</td><td>" + e(x.email || "Official website") + "</td><td>" + tag(x.blocked ? "Restricted" : x.checked ? "Verified" : "Unverified", x.blocked || !x.checked ? "orange" : "green") + "</td><td>" + date(x.checked) + "</td>" : `<td><div class="flex">${logo(x)}<div><b>${e(x.name)}</b><small>${e(x.industry)}</small></div></div></td><td><div class="flex">${icon(x.explicit ? "briefcase-business" : "radio")}${e(x.kind)}</div>${page === 1 ? "<small>" + (x.explicit ? "Confirmed" : "Inferred") + " · " + x.confidence + "% · " + date(x.published) + "</small>" : ""}</td><td>${e(x.city)}</td><td>${score(x)}</td><td>${tag(state, state === "Meeting" ? "purple" : state === "Responded" ? "green" : state === "Review" ? "orange" : "blue")}</td>`}<td>${icon("chevron-right")}</td></tr>`;
+          return `<tr data-a="open" data-id="${x.id}">${people ? "<td><b>" + e(x.person || "No contact") + "</b><small>" + e(x.title) + "</small></td><td>" + e(x.name) + "</td><td>" + e(x.email || "Official website") + "</td><td>" + tag(x.blocked ? "Restricted" : x.checked ? "Verified" : "Unverified", x.blocked || !x.checked ? "orange" : "green") + "</td><td>" + date(x.checked) + "</td>" : `<td><div class="flex">${logo(x)}<div><b>${e(x.name)}</b><small>${e(x.industry)} · ${x.openCount} open · ${x.employerScore}/100</small></div></div></td><td><div class="flex">${icon(x.explicit ? "briefcase-business" : "radio")}${e(x.kind)}</div>${page === 1 ? "<small>" + (x.explicit ? "Confirmed" : "Inferred") + " · " + x.confidence + "% · " + date(x.published) + "</small>" : ""}</td><td>${e(x.city)}</td><td>${score(x)}</td><td>${tag(state, state === "Meeting" ? "purple" : state === "Responded" ? "green" : state === "Review" ? "orange" : "blue")}</td>`}<td>${icon("chevron-right")}</td></tr>`;
         })
         .join("")}</tbody></table></div>`
     : empty("No matching employers");
@@ -551,6 +581,7 @@ function results() {
                 : String(x[k] ?? "Unknown") === v),
     ),
   );
+  if (page === 2 || page === 3) lastFilter = { companies: xs.map((x) => x.id) };
   return (
     '<div class="heading flex"><h2>' +
     xs.length +
@@ -655,7 +686,7 @@ function openCompany(i) {
   ];
   show(
     e(x.name) + " · Employer intelligence",
-    `<div class="pair"><div>${evidence(x)}<div class="flex wrap item">${btn("contact", "Edit contact", "contact", "", i)}${btn("reply", "Record reply", "reply", "", i)}</div>${pending ? btn("review", "Review draft", "send", "primary", pending.id) : form("draft", i, field("kind", "Message type", "", hasReply ? ["Acknowledgement", "Information request", "Referral", "Meeting confirmation", "Post-meeting"] : delivered(related(D, x)).length ? ["Follow-up"] : ["Initial outreach"]), "Generate draft")}</div><div><h3>Opportunity score · ${x.score}/100</h3><p>${x.coverage}% of weighted evidence available. Unknown dimensions are excluded.</p>${S.dims.map((d, j) => item('<div class="row"><b>' + d + "</b>" + tag(x.points[j] == null ? "Unknown" : x.points[j] + " / " + C.weights[j]) + "</div><small>" + e(why[j]) + "</small>")).join("")}${form("assign", i, field("owner", "Relationship owner", x.owner), "Assign")}<br>${history(x)}${form("note", i, field("note", "Relationship notes, preferences or follow-up date", "", "textarea"), "Add note")}</div></div>`,
+    `<div class="pair"><div>${evidence(x)}${dossier(x)}<div class="flex wrap item">${btn("contact", "Edit contact", "contact", "", i)}${btn("reply", "Record reply", "reply", "", i)}</div>${pending ? btn("review", "Review draft", "send", "primary", pending.id) : form("draft", i, field("kind", "Message type", "", hasReply ? ["Acknowledgement", "Information request", "Referral", "Meeting confirmation", "Post-meeting"] : delivered(related(D, x)).length ? ["Follow-up"] : ["Initial outreach"]), "Generate draft")}</div><div><h3>Opportunity score · ${x.score}/100</h3><p>${x.coverage}% of weighted evidence available. Unknown dimensions are excluded.</p>${S.dims.map((d, j) => item('<div class="row"><b>' + d + "</b>" + tag(x.points[j] == null ? "Unknown" : x.points[j] + " / " + C.weights[j]) + "</div><small>" + e(why[j]) + "</small>")).join("")}${form("assign", i, field("owner", "Relationship owner", x.owner), "Assign")}<br>${history(x)}${form("note", i, field("note", "Relationship notes, preferences or follow-up date", "", "textarea"), "Add note")}</div></div>`,
   );
 }
 function queue() {
@@ -1298,6 +1329,9 @@ function modal(a, i) {
             f("title", "Designation") +
             f("email", "Company email", "email") +
             f("reference", "Professional source", "url") +
+            f("profile", "LinkedIn profile", "url", true) +
+            f("division", "Department", "text", true) +
+            f("seniority", "Seniority", "text", true) +
             f(
               "restriction",
               "Contact restriction (any text blocks sending)",
@@ -1643,6 +1677,7 @@ document.addEventListener("click", async (ev) => {
   let a = t.dataset.a,
     i = +t.dataset.id || 0;
   try {
+    if (a.startsWith("v2")) return await handleV2(a, i);
     if (a === "market") await showMarket();
     else if (["google", "microsoft"].includes(a))
       location.assign((await office("connect/" + a)).url);
@@ -1854,3 +1889,407 @@ load()
     $("article").textContent = err.message;
     console.error(err);
   });
+let lastFilter = {},
+  scanning = false;
+function pulse() {
+  const active = S.listings.filter((j) => j.status === "Active");
+  return `<div class="pulse">${[
+    [active.length, "Open jobs", 13],
+    [new Set(active.map((j) => j.company)).size, "Hiring employers", 2],
+    [active.filter((j) => j.qualified).length, "Cohort matches", 13],
+    [S.portfolio.length, "YC leads", 14],
+  ]
+    .map(([v, t, n]) =>
+      btn(
+        "v2pulse",
+        "<strong>" + v + "</strong>" + t,
+        "",
+        "",
+        n === 13 && t === "Cohort matches" ? 99 : n,
+      ),
+    )
+    .join("")}</div>`;
+}
+function matrix(cols, rows, placeholder) {
+  return rows.length
+    ? `<div class="scroll"><table><thead><tr>${cols.map((c) => "<th>" + e(c) + "</th>").join("")}</tr></thead><tbody>${rows.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("")}</tbody></table></div>`
+    : empty(placeholder);
+}
+function dossier(x) {
+  return pad(
+    `<b>${x.openCount} active vacancies</b><p>${e(x.jobTitles.join(" · ") || "No current titles")}</p>${btn("v2jobs", "Inspect jobs", "briefcase-business", "", x.id)}<p>Stakeholder relevance ${x.relevance}/100 · Readiness ${x.readiness}/100</p>${e([x.division, x.seniority].filter(Boolean).join(" · "))}${x.profile ? source(x, x.profile) : ""}`,
+  );
+}
+function scanView() {
+  let r = S.run,
+    o = S.scanner,
+    ds = S.diagnostics.slice().reverse(),
+    running = r?.status === "Running";
+  return (
+    pulse() +
+    panel(
+      "Search plan",
+      pad(
+        `<div class="fields">${field("plan", "Scan profile", r?.mode || "Standard Scan", S.modes)}${field("budget", "Request budget", o.budget, "number")}<label>Role families · leave empty for all<select multiple name="families">${options(Object.keys(o.taxonomy))}</select></label><label>Sources · leave empty for all<select multiple name="boards">${Object.entries(
+          S.sourceList,
+        )
+          .map(
+            ([k, m]) =>
+              `<option value="${e(k)}">${e(m.name)} · ${e(m.provider)}</option>`,
+          )
+          .join(
+            "",
+          )}</select></label>${field("refresh", "Recheck cached sources", false, "checkbox", true)}</div><p>Quick checks 4 sources, standard checks 13. Deep and custom cover all selected sources within budget. The watchlist checks connected employers only. Daily ceiling ${o.daily} requests · ${o.enabled ? "Scheduled" : "Manual"} · ${o.interval} h interval</p><div class="flex wrap">${S.demo ? (S.preview ? btn("market", "Live research", "radio", "primary") : "") + btn("discover", "Simulate discovery", "scan-line") : running ? btn("v2cancel", "Stop scan", "square") + btn("v2step", "Continue processing", "play", "primary") : btn("v2start", "Start scan", "play", "primary") + (["Paused", "Cancelled"].includes(r?.status) ? btn("v2resume", "Resume", "play") : "")}${btn("v2rules", "Search settings", "settings-2")}</div><div id="progress">${progress(r)}</div>`,
+      ),
+    ) +
+    panel(
+      "Source diagnostics",
+      matrix(
+        [
+          "Source",
+          "Result",
+          "Raw / matched",
+          "Qualified",
+          "Filtered / expired",
+          "Duplicates / pending",
+          "Pages / requests",
+          "Time / cost",
+          "Last check",
+        ],
+        ds.map((o) => [
+          e(o.company) + "<small>" + e(o.source) + "</small>",
+          tag(o.status, o.error ? "orange" : "green") +
+            "<small>" +
+            e(o.error) +
+            "</small>",
+          o.raw + " / " + o.matched,
+          o.qualified,
+          o.filtered + " / " + o.expired,
+          o.duplicates + " / " + o.pending,
+          o.pages + " / " + o.requests,
+          o.seconds + " s · $" + o.cost,
+          stamp(o.stamp),
+        ]),
+        "No scan attempts yet. Demo research runs separately.",
+      ),
+      btn("nav", "Exports", "download", "", 16),
+    )
+  );
+}
+function progress(r) {
+  return r
+    ? `<p>${e(r.mode)} · ${e(r.status)} · ${r.index}/${r.keys.length} sources · ${r.failed} failed · ${r.used}/${r.budget} requests · ${e(r.keys[r.index])} ${r.retry ? "Retry " + e(r.retry) : ""}</p><progress value="${r.index}" max="${r.keys.length}"></progress>`
+    : "";
+}
+function jobsView() {
+  let jobs = S.listings.filter((j) => {
+    let q = [
+      company(j.company).name,
+      j.role,
+      j.city,
+      j.provider,
+      j.skills.join(" "),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return (
+      (!filters.company || filters.company === j.company) &&
+      q.includes((filters.q || "").toLowerCase()) &&
+      (!filters.family ||
+        filters.family === "All families" ||
+        filters.family === j.family) &&
+      (!filters.region ||
+        filters.region === "All locations" ||
+        (filters.region === "Target locations"
+          ? j.geo
+          : j.city === filters.region)) &&
+      {
+        Active: j.status === "Active",
+        "Cohort matches": j.qualified,
+        "Eligible or unknown": j.eligible && j.status === "Active",
+        "All statuses": true,
+        Expired: j.status === "Expired",
+        Unavailable: j.status === "Unavailable",
+      }[filters.status || "Active"]
+    );
+  });
+  if (filters.order === "Newest")
+    jobs.sort((a, b) =>
+      (b.published || b.stamp).localeCompare(a.published || a.stamp),
+    );
+  if (filters.order === "Score") jobs.sort((a, b) => b.total - a.total);
+  lastFilter = { jobs: jobs.map((j) => j.jid) };
+  let sel = (k, a) =>
+    `<select aria-label="${k}" data-job="${k}">${options(a, filters[k])}</select>`;
+  return panel(
+    jobs.length + " vacancies",
+    `<div class="tools wrap"><input id="jq" placeholder="Title, employer, skill or location" value="${e(filters.q)}">${sel("family", ["All families", ...unique(S.listings.map((j) => j.family))])}${sel("region", ["All locations", "Target locations", ...unique(S.listings.map((j) => j.city)).sort()])}${sel("status", ["Active", "Cohort matches", "Eligible or unknown", "All statuses", "Expired", "Unavailable"])}${sel("order", ["Recommended", "Newest", "Score"])}${btn("nav", "Reset", "", "", 13)}</div>` +
+      matrix(
+        [
+          "Vacancy",
+          "Employer",
+          "Location",
+          "Experience",
+          "Pay",
+          "Fit / coverage",
+          "Next step",
+        ],
+        jobs.map((j) => [
+          btn("v2job", e(j.role), "", "link", S.listings.indexOf(j)) +
+            "<small>" +
+            e(j.family) +
+            "</small>",
+          btn("open", e(company(j.company).name), "", "link", j.company),
+          e(j.city) + "<small>" + e(j.mode) + "</small>",
+          j.years == null ? "Unknown" : j.years + "+ yrs",
+          j.salary ? e(j.salary) + " LPA" : "Unknown",
+          tag(
+            j.total + " / " + j.coverage + "%",
+            j.qualified ? "green" : "blue",
+          ),
+          e(j.action) +
+            "<small>" +
+            e(j.status) +
+            " · " +
+            e(j.provider) +
+            "</small>",
+        ]),
+        "No matching vacancies. Change filters or scan the market.",
+      ),
+    btn("v2csv", "Filtered CSV", "download", "", 0),
+  );
+}
+document.addEventListener("change", (ev) => {
+  if (ev.target.dataset.job) {
+    filters[ev.target.dataset.job] = ev.target.value;
+    render();
+  }
+});
+document.addEventListener("input", (ev) => {
+  if (ev.target.id === "jq") {
+    let pos = ev.target.selectionStart;
+    filters.q = ev.target.value;
+    render();
+    $("#jq").focus();
+    $("#jq").setSelectionRange(pos, pos);
+  }
+});
+function jobDetail(j) {
+  let x = company(j.company);
+  show(
+    e(j.role),
+    `<div class="stack"><div class="flex wrap">${btn("open", e(x.name), "building-2", "", x.id)}${tag(j.status)}${tag(j.action)}</div><p>${e(j.city)} · ${e(j.employment)} · ${e(j.mode)} · Work authorization ${e(j.workAuth || "Unknown")}</p><div class="quote">${e(j.evidence)}</div><p>Retrieved ${stamp(j.stamp)} IST · Published ${date(j.published)} · ${e(j.payStatus || "Pay unknown")}</p>${j.citations.map((u) => source(x, u)).join("<br>")}<h3>Score ${j.total}/100 · ${j.coverage}% evidence coverage</h3><p>Alignment ${j.alignment == null ? "unknown" : j.alignment + "%"} · Matched skills ${e(j.fit.join(", ") || "—")} · Gaps or unverified skills ${e(j.gap.join(", ") || "—")}</p>${S.scoreDims.map((d, i) => `<div class="row">${e(d)}${tag((j.breakdown[i] ?? "Unknown") + " / " + S.scanner.scoreWeights[i])}</div>`).join("")}</div>`,
+  );
+}
+
+function startups() {
+  return (
+    panel(
+      S.portfolio.length + " active YC companies in India",
+      pad(
+        "<p>Directory leads via YC-OSS. Confirm hiring on an official board before outreach.</p>",
+      ) +
+        matrix(
+          ["Company", "Batch", "Location", "Industry", "Evidence"],
+          S.portfolio.map((p) => [
+            source(p, p.website),
+            e(p.batch),
+            e(p.city),
+            e(p.industry),
+            source(p),
+          ]),
+          "Run a deep scan to check YC.",
+        ),
+    ) +
+    panel(
+      "Employer watchlists",
+      pad(
+        Object.entries(S.watch)
+          .map(([k, v]) =>
+            item("<b>" + e(k) + "</b><p>" + e(v.join(" · ")) + "</p>"),
+          )
+          .join(""),
+      ),
+    )
+  );
+}
+function gccView() {
+  let xs = X.filter((x) => x.segment === "GCC" || x.kind === "GCC expansion");
+  return panel(
+    xs.length + " GCC records",
+    table(xs),
+    btn("company", "Add evidence", "plus"),
+  );
+}
+function exportView() {
+  return (
+    panel(
+      "Workspace exports",
+      pad(
+        `<p>${S.demo ? "Synthetic data · " : ""}${S.listings.length} jobs · ${X.length} employers · ${S.diagnostics.length} source attempts. Filtered downloads use the last Job, Employer or Stakeholder list. Diagnostics always cover the workspace.</p><div class="flex wrap">${btn("v2xlsx", "Excel workbook", "download", "primary") + btn("v2zip", "All CSVs · ZIP", "archive") + (Object.keys(lastFilter).length ? btn("v2filtered", "Filtered Excel · " + Object.values(lastFilter)[0].length, "filter") : "")}</div>`,
+      ),
+    ) +
+    panel(
+      "Individual datasets",
+      matrix(
+        ["Dataset", "Format", ""],
+        S.exportNames.map((n, i) => [
+          e(n.replaceAll("_", " ")),
+          "UTF-8 CSV",
+          btn("v2all", "Download", "download", "", i),
+        ]),
+      ),
+    )
+  );
+}
+function providerView() {
+  return (
+    (integrations() ||
+      panel(
+        "Email and calendar",
+        pad(
+          "Google Workspace and Microsoft 365 require administrator credentials and OAuth consent. Demo actions are simulated.",
+        ),
+      )) +
+    panel(
+      "Configured public sources",
+      matrix(
+        ["Employer", "Adapter", "Latest result"],
+        Object.entries(S.sourceList).map(([k, m]) => [
+          e(m.name),
+          e(m.provider),
+          tag(
+            S.diagnostics
+              .slice()
+              .reverse()
+              .find((o) => o.board === k)?.status || "Unchecked",
+          ),
+        ]),
+      ),
+    ) +
+    panel(
+      "Research directory",
+      pad(
+        "<p>Directory entries are research leads. Only adapters above run automatically. Use authorized employer pages or approved data agreements for other sources. LinkedIn profiles require manual research.</p>" +
+          Object.entries(S.catalog)
+            .map(([k, v]) =>
+              item("<b>" + e(k) + "</b><p>" + e(v.join(" · ")) + "</p>"),
+            )
+            .join(""),
+      ),
+    )
+  );
+}
+function rules() {
+  let o = S.scanner;
+  show(
+    "Search settings",
+    `<div id="rules" class="fields">${["budget", "daily", "interval", "pageSize", "maxAge", "minimumFixed"].map((k, i) => field(k, ["Run requests", "Daily requests", "Schedule interval (hours)", "Page size", "Maximum age in days (0 for any)", "Minimum fixed LPA"][i], o[k], "number")).join("")}${field("enabled", "Enable scheduled research", o.enabled, "checkbox", true)}${field("salesFilter", "Exclude low-relevance sales roles", o.salesFilter, "checkbox", true)}${field("locations", "Preferred locations", o.locations.join(", "), "textarea")}${field("watchlist", "Additional employers", (o.watchlist || []).join(", "), "textarea", true)}${field("sourceTypes", "Allowed adapters", o.sourceTypes.join(", "), "textarea")}${field("scoreWeights", "Weights in order · " + S.scoreDims.join(", "), o.scoreWeights.join(", "))}${field(
+      "taxonomy",
+      "Role families · one family per line, followed by a colon and comma-separated roles",
+      Object.entries(o.taxonomy)
+        .map(([k, v]) => k + ": " + v.join(", "))
+        .join("\n"),
+      "textarea",
+    )}</div>${S.preview ? "Preview settings are read-only" : btn("v2save", "Save settings", "check", "primary")}`,
+  );
+}
+async function vpost(path, data = {}) {
+  let r = await fetch("/v2/" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Covalent": "1" },
+    body: JSON.stringify({ data }),
+  });
+  if (!r.ok) throw Error((await r.json()).detail || "Request failed");
+  if (!path.startsWith("download/")) return r.json();
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob());
+  a.download = r.headers.get("content-disposition").split('"')[1];
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function handleV2(a, i) {
+  if (a === "v2pulse")
+    return i === 99 ? go(13, { status: "Cohort matches" }) : go(i);
+  if (a === "v2job") return jobDetail(S.listings[i]);
+  if (a === "v2jobs") return go(13, { company: i });
+  if (a === "v2rules") return rules();
+  if (a === "v2save") {
+    let p = {};
+    for (let el of document.querySelectorAll("#rules [name]")) {
+      let split = (s) =>
+        s
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean);
+      p[el.name] =
+        el.type === "checkbox"
+          ? el.checked
+          : el.type === "number"
+            ? Number(el.value)
+            : el.name === "scoreWeights"
+              ? split(el.value).map(Number)
+              : el.name === "taxonomy"
+                ? Object.fromEntries(
+                    el.value
+                      .split("\n")
+                      .filter(Boolean)
+                      .map((row) => {
+                        let [k, t] = row.split(":");
+                        return [k.trim(), split(t || "")];
+                      }),
+                  )
+                : split(el.value);
+    }
+    await vpost("preferences", p);
+    dialog.close();
+    await load();
+    render();
+    return toast("Settings updated");
+  }
+  if (["v2csv", "v2all", "v2xlsx", "v2filtered", "v2zip"].includes(a))
+    return vpost(
+      "download/" +
+        (a === "v2zip"
+          ? "zip"
+          : ["v2filtered", "v2xlsx"].includes(a)
+            ? "xlsx"
+            : S.exportNames[i]),
+      ["v2csv", "v2filtered"].includes(a) ? lastFilter : {},
+    );
+  if (a === "v2cancel") {
+    await vpost("scan/cancel");
+    await load();
+    return render();
+  }
+  if (scanning) return;
+  scanning = true;
+  try {
+    let selected = (k) =>
+      Array.from($('[name="' + k + '"]').selectedOptions, (x) => x.value);
+    let r = await vpost(
+      "scan/" + a.slice(2),
+      a === "v2start"
+        ? {
+            mode: $('[name="plan"]').value,
+            budget: +$('[name="budget"]').value,
+            refresh: $('[name="refresh"]').checked,
+            families: selected("families"),
+            boards: selected("boards"),
+          }
+        : {},
+    );
+    while (r?.status === "Running") {
+      S.run = r;
+      if (page === 12) render();
+      if (r.lease || r.retry)
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+      r = await vpost("scan/step");
+    }
+    await load();
+    render();
+    toast("Scan · " + r.status);
+  } finally {
+    scanning = false;
+  }
+}

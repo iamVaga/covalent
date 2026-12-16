@@ -962,3 +962,69 @@ aside::-webkit-scrollbar {
     flex-shrink: 0;
   }
 }
+
+nav button {
+  font-size: 12px;
+  white-space: nowrap;
+  height: 35px;
+  padding: 0 9px;
+  gap: 8px;
+}
+.pulse {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: 13px;
+  background: #152c53;
+  overflow: hidden;
+}
+.pulse button {
+  color: #ddeaff;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 18px;
+  height: auto;
+  font-size: 12px;
+  white-space: normal;
+}
+.pulse button:hover {
+  background: #23477e;
+}
+.pulse strong {
+  color: white;
+  font-size: 23px;
+  font-weight: 550;
+}
+select[multiple] {
+  height: 145px;
+  padding: 6px;
+}
+select[multiple] option {
+  padding: 5px;
+}
+progress {
+  accent-color: #365fea;
+  width: 100%;
+}
+#rules textarea[name="taxonomy"] {
+  height: 270px;
+}
+.scroll td .link {
+  white-space: normal;
+  height: auto;
+  text-align: left;
+  min-width: 115px;
+}
+.tools.wrap select {
+  max-width: 215px;
+}
+@media (max-width: 850px) {
+  .pulse {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .pulse button {
+    padding: 12px;
+  }
+}

@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data MODE=research OU
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd -u 10100 --create-home covalent && mkdir /data && chown covalent /data
-COPY app.py providers.py engine.py schema.sql integrations.py live.py research.py market.py routes.py storage.py ./
+COPY discovery.py scanner.py catalog.py exports.py app.py providers.py engine.py schema.sql integrations.py live.py research.py market.py routes.py storage.py ./
 COPY static/ ./static/
 USER covalent
 EXPOSE 8000

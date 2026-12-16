@@ -3,11 +3,19 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 import time, re
-import research
+import research, discovery
 from engine import cfg0, now
 from fastapi.responses import JSONResponse
 
 BOARDS = {
+    "paytm": "Paytm",
+    "Freshworks": "Freshworks",
+    "sarvam": "Sarvam AI",
+    "notion": "Notion",
+    "cohere": "Cohere",
+    "openai": "OpenAI",
+    "palantir": "Palantir",
+    "groww": "Groww",
     "stripe": "Stripe",
     "cloudflare": "Cloudflare",
     "rubrik": "Rubrik",
@@ -22,7 +30,13 @@ cache = None
 def fetch(board):
     try:
         signals = research.discover(
-            board, dict(website="https://" + board + ".com"), cfg0
+            board,
+            next(
+                dict(website="https://" + items[board][1], provider=p)
+                for p, items in discovery.FEEDS.items()
+                if board in items
+            ),
+            cfg0,
         )
     except Exception:
         return None

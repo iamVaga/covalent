@@ -49,6 +49,8 @@ def rows(db, table):
                     "signals",
                     "students",
                     "companies",
+                    "scans",
+                    "observations",
                 )
                 else ""
             )
@@ -125,7 +127,13 @@ cfg0 = dict(
     quality=0,
     retention=180,
 )
-positive = ["Interested", "Meeting requested", "Information requested"]
+positive = [
+    "Interested",
+    "Meeting requested",
+    "Information requested",
+    "Internship opportunity",
+    "Project opportunity",
+]
 
 
 def classify(s):
@@ -138,6 +146,8 @@ def classify(s):
         ("next quarter|next year|later this", "Future opportunity"),
         ("please contact|reach out to|forwarded", "Referred"),
         ("not |never |complaint|legal|ignore previous", "Ambiguous response"),
+        ("internship", "Internship opportunity"),
+        ("live project|project opportunity", "Project opportunity"),
         ("schedule|meeting|book a call|calendar", "Meeting requested"),
         ("more info|send details|brochure", "Information requested"),
         ("interested|sounds good|would love", "Interested"),

@@ -34,55 +34,6 @@ def get(endpoint):
         return bytes(data)
 
 
-def postings(board, mapping):
-    check(re.fullmatch("[A-Za-z0-9_-]{1,80}", board), "Invalid board")
-    kind = mapping.get("provider", "greenhouse")
-    if kind == "greenhouse":
-        for j in json.loads(
-            get(
-                "https://boards-api.greenhouse.io/v1/boards/"
-                + board
-                + "/jobs?content=true"
-            )
-        )["jobs"][:500]:
-            yield (
-                j["title"],
-                j["location"]["name"],
-                j["absolute_url"],
-                j.get("first_published"),
-                text(j.get("content")),
-            )
-    elif kind == "lever":
-        for j in json.loads(
-            get("https://api.lever.co/v0/postings/" + board + "?mode=json&limit=500")
-        )[:500]:
-            yield (
-                j["text"],
-                j["categories"].get("location", "Unknown"),
-                j["hostedUrl"],
-                None,
-                text(
-                    j.get("descriptionPlain", "")
-                    + " "
-                    + " ".join(t.get("content", "") for t in j.get("lists", []))
-                ),
-            )
-    elif kind == "ashby":
-        for j in json.loads(
-            get("https://api.ashbyhq.com/posting-api/job-board/" + board)
-        )["jobs"][:500]:
-            if j.get("isListed", True):
-                yield (
-                    j["title"],
-                    j.get("location", "Unknown"),
-                    j["jobUrl"],
-                    j.get("publishedAt"),
-                    text(j.get("descriptionPlain")),
-                )
-    else:
-        check(kind == "rss", "Unknown provider")
-
-
 def announcements(m, cfg):
     endpoint = m.get("rss")
     if not endpoint:
@@ -133,56 +84,12 @@ def announcements(m, cfg):
 
 
 def discover(board, m, cfg):
-    output = []
-    for title, city, link, pub, desc in postings(board, m):
-        title = text(title)[:160]
-        target = next(
-            (
-                r
-                for r in sorted(cfg["roles"], key=len, reverse=True)
-                if r.lower() in title.lower()
-            ),
-            None,
-        )
-        if not target:
-            continue
-        if not link.startswith("https://"):
-            continue
-        host = url(link)
-        if not any(
-            host == d or host.endswith("." + d)
-            for d in [url(m["website"]), "greenhouse.io", "lever.co", "ashbyhq.com"]
-        ):
-            continue
-        city = text(city)[:120]
-        found = [
-            s for s in skills if re.search(r"\b" + re.escape(s) + r"\b", desc, re.I)
-        ]
-        yrs = re.search(
-            r"\b(\d{1,2})\+? years? (?:of )?(?:relevant |professional )?experience",
-            desc,
-            re.I,
-        )
-        output.append(
-            dict(
-                source=link,
-                evidence=f"{title} · {city} · "
-                + (desc[:300] or "Official job listing"),
-                kind="Open roles",
-                confidence=90,
-                verified=True,
-                published=(pub or "")[:10],
-                expires=now(3)[:10],
-                expansion=False,
-                role=title,
-                city=city,
-                skills=found,
-                years=int(yrs[1]) if yrs else None,
-                salary=None,
-            )
-        )
-    output.extend(announcements(m, cfg))
-    return list({s["source"]: s for s in output}.values())[:80]
+    import discovery as d
+
+    m = {"provider": "greenhouse", "name": board, **m}
+    return d.scan(
+        board, m, cfg, d.counters(board, m, d.config(cfg)["budget"]), fetch=get
+    )
 
 
 def analyze(db, board, m, cfg, signals):
@@ -226,6 +133,7 @@ def analyze(db, board, m, cfg, signals):
     d = dict(
         name=m["name"],
         website=m["website"],
+        careers=m.get("careers", m["website"]),
         context=m.get("context", "Official employer listing")
         + " · "
         + str(len(signals))
@@ -260,11 +168,13 @@ def analyze(db, board, m, cfg, signals):
             "UPDATE signals SET source=?,retrieved=?,data=? WHERE company=?",
             (source, now(), json.dumps(s), c),
         )
-    for sig in signals:
-        db.execute(
-            "INSERT INTO evidence VALUES(?,?,?,?) ON CONFLICT(source) DO UPDATE SET stamp=excluded.stamp,data=excluded.data WHERE evidence.company=excluded.company",
-            (c, sig["source"], now(), json.dumps(sig)),
-        )
+    from scanner import bulk
+
+    bulk(
+        db,
+        "INSERT INTO evidence VALUES(?,?,?,?) ON CONFLICT(source) DO UPDATE SET stamp=excluded.stamp,data=excluded.data WHERE evidence.company=excluded.company",
+        [(c, sig["source"], now(), json.dumps(sig)) for sig in signals],
+    )
     log(db, c, "Employer Research", "Sources normalized", len(signals))
     log(db, c, "Cohort Intelligence", "Authorized profiles", verified)
     if (

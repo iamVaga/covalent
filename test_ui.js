@@ -34,7 +34,7 @@ const ctx = vm.createContext({
 const run = (s) => vm.runInContext(s, ctx);
 run(fs.readFileSync("static/app.js", "utf8").replace(/^\uFEFF/, ""));
 setImmediate(() => {
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 18; i++) {
     run("go(" + i + ")");
     assert(els.article.innerHTML.includes(run("names[page]")));
     assert(!els.article.innerHTML.includes("NaN"));
@@ -49,5 +49,5 @@ setImmediate(() => {
   assert(!els.article.innerHTML.includes("<img"));
   run("X=[];D=[];M=[];R=[];P=[];Q=[];V=[];go(0)");
   assert(!els.article.innerHTML.includes("NaN"));
-  console.log("12 pages and 5 frontend checks passed");
+  console.log("18 pages and 5 frontend checks passed");
 });

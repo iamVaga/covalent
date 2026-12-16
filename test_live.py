@@ -340,3 +340,57 @@ class Flow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarketFlow(unittest.TestCase):
+    setUp = Flow.setUp
+    token = Flow.token
+    request = Flow.request
+    board = Flow.board
+
+    def scan(self, cmd, data={}):
+        r = self.client.post("/v2/scan/" + cmd, json={"data": data})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def test_scan_and_files(self):
+        import csv, zipfile, io, exports
+        from openpyxl import load_workbook
+
+        self.scan("start", dict(boards=["vendor"]))
+        self.scan("cancel")
+        self.scan("resume")
+        self.assertEqual(self.scan("step")["status"], "Complete")
+        self.scan("start", dict(boards=["vendor"], refresh=True))
+        self.scan("step")
+        s = self.client.get("/api").json()
+        self.assertEqual(len(s["listings"]), 2)
+        self.assertEqual(s["companies"][0]["openCount"], 2)
+        self.assertFalse(any(j["qualified"] for j in s["listings"]))
+        self.assertEqual(len(s["diagnostics"]), 2)
+
+        def file(k):
+            r = self.client.post("/v2/download/" + k, json={})
+            self.assertEqual(r.status_code, 200)
+            return io.BytesIO(r.content)
+
+        book = load_workbook(file("xlsx"), read_only=True)
+        self.assertEqual(book.sheetnames, list(exports.COLUMNS))
+        with zipfile.ZipFile(file("zip")) as z:
+            self.assertEqual(len(z.namelist()), 7)
+            for k, header in exports.COLUMNS.items():
+                data = list(
+                    csv.reader(io.StringIO(z.read(k + ".csv").decode("utf-8-sig")))
+                )
+                self.assertEqual(data[0], header)
+                self.assertEqual(len(data) + 1, book[k].max_row)
+        self.assertEqual(book["Jobs_Master"].max_row, 4)
+        book.close()
+
+    def test_failure(self):
+        self.scan("start", dict(boards=["vendor"]))
+        with patch.object(research, "get", side_effect=ValueError("private-token")):
+            self.assertEqual(self.scan("step")["attempt"], 1)
+        s = self.client.get("/api").json()
+        self.assertEqual(s["diagnostics"][0]["error"], "ValueError")
+        self.assertNotIn("private-token", str(s))

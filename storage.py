@@ -34,7 +34,7 @@ class Postgres:
     def executescript(self, script):
         if self.conn.execute("SELECT to_regclass('schema_versions')").fetchone()[0]:
             if self.conn.execute(
-                "SELECT 1 FROM schema_versions WHERE version=3"
+                "SELECT 1 FROM schema_versions WHERE version=4"
             ).fetchone():
                 return
         if not self.conn.execute(
