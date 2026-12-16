@@ -215,9 +215,9 @@ def analyze(db, board, m, cfg, signals):
         result = match(s, students, cfg)
         return (
             result["explicit"],
-            not re.search(
-                r"\b(senior|lead|principal|staff|director)\b", s["role"], re.I
-            ),
+            result["eligible"],
+            result["geo"],
+            s["years"] is not None and s["years"] <= cfg["years"],
             result["score"],
         )
 
@@ -302,7 +302,8 @@ def analyze(db, board, m, cfg, signals):
     )
     log(db, c, "Recruitment Proposition", x["format"], ", ".join(x["fits"]))
     if (
-        x["score"] >= 70
+        x["eligible"]
+        and x["score"] >= 70
         and x["coverage"] >= 60
         and x.get("checked")
         and not x["blocked"]

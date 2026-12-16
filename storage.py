@@ -34,7 +34,7 @@ class Postgres:
     def executescript(self, script):
         if self.conn.execute("SELECT to_regclass('schema_versions')").fetchone()[0]:
             if self.conn.execute(
-                "SELECT 1 FROM schema_versions WHERE version=2"
+                "SELECT 1 FROM schema_versions WHERE version=3"
             ).fetchone():
                 return
         if not self.conn.execute(
@@ -71,7 +71,10 @@ class Postgres:
             "INSERT OR IGNORE INTO suppression VALUES(?,?)",
             "INSERT INTO suppression VALUES(?,?) ON CONFLICT DO NOTHING",
         )
-        q = q.replace("WHERE status='Failed'", "WHERE jobs.status='Failed'")
+        q = q.replace(
+            "WHERE status IN ('Failed','Complete')",
+            "WHERE jobs.status IN ('Failed','Complete')",
+        )
         try:
             return self.conn.execute(q.replace("%", "%%").replace("?", "%s"), params)
         except psycopg.IntegrityError:

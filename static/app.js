@@ -84,7 +84,7 @@ let S,
   timer;
 const company = (id) => X.find((x) => x.id === id),
   related = (arr, x) => arr.filter((y) => y.company === x.id),
-  qualified = (x) => x.score >= 70 && x.current && x.coverage >= 60,
+  qualified = (x) => x.eligible && x.score >= 70 && x.current && x.coverage >= 60,
   delivered = (D) =>
     D.filter((d) => ["Delivered", "Submitted"].includes(d.state)),
   recent = (s, n = days) => s.slice(0, 10) >= ago(n - 1),
@@ -609,7 +609,7 @@ function evidence(x) {
     )
     .join(
       "",
-    )}<p>Published ${date(x.published)} · Retrieved ${date(x.retrieved)} · Expires ${date(x.expires)}</p><h3>${e(x.name)} · ${e(x.segment)}</h3><p>${e(x.context || "Insufficient evidence")}</p><h3>${x.explicit ? "Role" : "Potential role"} · ${e(x.role)}</h3><p>${e(x.city)} · ${x.years == null ? "Experience unknown" : x.years + " years"} · ${x.salary == null ? "Compensation unknown" : "₹" + x.salary + " LPA"}</p><h3>Proposition · ${e(x.format)}</h3><p>${x.fits.length ? "Assess " + e(x.fits.join(", ")) + " through a work sample for the " + e(x.role) + " team." : "Insufficient evidence of matching capabilities. Clarify requirements first."} ${x.explicit ? "Confirm role scope and hiring timeline." : "Verify hiring plans with the relevant team before proposing recruitment."}</p><p>Project evidence · ${e(x.projects.join(", ") || "Insufficient evidence")}<br>Skill gaps · ${e(x.gaps.join(", ") || (x.skills.length ? "None identified" : "Unknown"))}</p><h3>Engagement strategy</h3><p>${!x.current ? "Refresh the evidence before outreach." : x.blocked ? "Respect contact restrictions." : related(R, x).length ? "Ask the relationship owner to review the latest response." : !x.checked ? "Verify a business channel first." : x.explicit ? "Discuss the role while the hiring signal is current." : "Start with a discovery call to validate demand."} ${x.years > C.years ? "The role may require more experience than the cohort offers." : x.gaps.length ? "Clarify whether the missing skills are essential." : "Validate portfolio depth and start dates."}</p><h3>Stakeholder</h3><p>${e(x.person || "Use the official website")} · ${e(x.title || (x.segment === "High-growth" ? "Founder or hiring manager" : "University relations"))}<br>${e(x.email)} · ${x.checked ? "Verified " + date(x.checked) : "Unverified"}</p>${source(x, x.reference || x.website)}${x.blocked || !x.checked || !x.current ? '<div class="notice">Approval blocked. Check verification, restrictions and source dates. ' + e(x.restriction) + "</div>" : ""}</div>`;
+    )}<p>Published ${date(x.published)} · Retrieved ${date(x.retrieved)} · Expires ${date(x.expires)}</p><h3>${e(x.name)} · ${e(x.segment)}</h3><p>${e(x.context || "Insufficient evidence")}</p><h3>${x.explicit ? "Role" : "Potential role"} · ${e(x.role)}</h3><p>${e(x.city)} · ${x.years == null ? "Experience unknown" : x.years + " years"} · ${x.salary == null ? "Compensation unknown" : "₹" + x.salary + " LPA"}</p><h3>Proposition · ${e(x.format)}</h3><p>${x.fits.length ? "Assess " + e(x.fits.join(", ")) + " through a work sample for the " + e(x.role) + " team." : "Insufficient evidence of matching capabilities. Clarify requirements first."} ${x.explicit ? "Confirm role scope and hiring timeline." : "Verify hiring plans with the relevant team before proposing recruitment."}</p><p>Project evidence · ${e(x.projects.join(", ") || "Insufficient evidence")}<br>Skill gaps · ${e(x.gaps.join(", ") || (x.skills.length ? "None identified" : "Unknown"))}</p><h3>Engagement strategy</h3><p>${!x.current ? "Refresh the evidence before outreach." : x.blocked ? "Respect contact restrictions." : related(R, x).length ? "Ask the relationship owner to review the latest response." : !x.checked ? "Verify a business channel first." : x.explicit ? "Discuss the role while the hiring signal is current." : "Start with a discovery call to validate demand."} ${!x.eligible ? "The role may require more experience than the cohort offers." : x.gaps.length ? "Clarify whether the missing skills are essential." : "Validate portfolio depth and start dates."}</p><h3>Stakeholder</h3><p>${e(x.person || "Use the official website")} · ${e(x.title || (x.segment === "High-growth" ? "Founder or hiring manager" : "University relations"))}<br>${e(x.email)} · ${x.checked ? "Verified " + date(x.checked) : "Unverified"}</p>${source(x, x.reference || x.website)}${x.blocked || !x.checked || !x.current ? '<div class="notice">Approval blocked. Check verification, restrictions and source dates. ' + e(x.restriction) + "</div>" : ""}</div>`;
 }
 function history(x) {
   return (
@@ -1236,7 +1236,7 @@ function settings() {
             .join(""),
           "Update weights",
         ) +
-          "<p>Qualification requires a current signal, a score of at least 70 and at least 60% evidence coverage.</p><h3>Workspace · " +
+          "<p>Qualification requires an entry-level-compatible title, no confirmed experience mismatch, a current signal, a score of at least 70 and at least 60% evidence coverage.</p><h3>Workspace · " +
           e(S.org) +
           "</h3><p>" +
           (S.demo

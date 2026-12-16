@@ -20,3 +20,13 @@ CREATE TABLE IF NOT EXISTS evidence(company INTEGER REFERENCES companies, source
 CREATE TABLE IF NOT EXISTS schema_versions(version INTEGER PRIMARY KEY);
 INSERT INTO schema_versions VALUES(2) ON CONFLICT(version) DO NOTHING;
 PRAGMA user_version=2;
+CREATE INDEX IF NOT EXISTS signals_company ON signals(company);
+CREATE INDEX IF NOT EXISTS drafts_company_state ON drafts(company,state);
+CREATE INDEX IF NOT EXISTS responses_company ON responses(company,id);
+CREATE INDEX IF NOT EXISTS meetings_company ON meetings(company);
+CREATE INDEX IF NOT EXISTS events_company ON events(company,stamp);
+CREATE INDEX IF NOT EXISTS receipts_company ON receipts(company);
+CREATE INDEX IF NOT EXISTS dispatch_company ON dispatch(company);
+CREATE INDEX IF NOT EXISTS evidence_company ON evidence(company);
+INSERT INTO schema_versions VALUES(3) ON CONFLICT(version) DO NOTHING;
+PRAGMA user_version=3;

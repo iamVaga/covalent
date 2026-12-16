@@ -156,14 +156,33 @@ def match(x, students, cfg):
     explicit = x["kind"] in kinds[:3]
     pay = x["salary"]
     yrs = x["years"]
-    target = x["role"].lower() in [r.lower() for r in cfg["roles"]]
+    target = any(
+        re.search(r"\b" + re.escape(r) + r"\b", x["role"], re.I) for r in cfg["roles"]
+    )
+    aliases = {
+        "bengaluru": ["bangalore"],
+        "delhi ncr": ["delhi", "noida", "gurugram", "gurgaon"],
+    }
+    geo = any(
+        re.search(r"\b" + re.escape(alias) + r"\b", x["city"], re.I)
+        for c in cfg["cities"]
+        for alias in [c, *aliases.get(c.lower(), [])]
+    )
+    senior = bool(
+        re.search(
+            r"\b(senior|sr|lead|principal|staff|director|head|manager ii)\b",
+            x["role"],
+            re.I,
+        )
+    )
+    eligible = not senior and (yrs is None or yrs <= cfg["years"])
     ratios = [
         (x["confidence"] / 100 if explicit else 0) if current else None,
         len(fits) / len(req) if req else None,
-        None if yrs is None else 0 if yrs > cfg["years"] else 0.6 if yrs > 2 else 1,
+        0 if not eligible else None if yrs is None else 0.6 if yrs > 2 else 1,
         None if pay is None else int(cfg["low"] <= pay <= cfg["high"]),
         int(x["expansion"]) if current else None,
-        (int(target) + int(x["city"] in cfg["cities"])) / 2,
+        (int(target) + int(geo)) / 2,
         int(bool(x.get("checked") and not x.get("blocked"))),
     ]
     points = [
@@ -196,7 +215,9 @@ def match(x, students, cfg):
         current=current,
         format=fmt,
         target=target,
-        geo=x["city"] in cfg["cities"],
+        geo=geo,
+        senior=senior,
+        eligible=eligible,
     )
 
 

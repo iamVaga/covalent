@@ -253,6 +253,24 @@ class Flow(unittest.TestCase):
         self.post("/office/calendar")
         self.post("/office/calendar", 0, 409)
 
+    def test_geography_and_seniority(self):
+        s = dict(
+            kind="Open roles",
+            verified=True,
+            expires=a.now(1)[:10],
+            confidence=90,
+            skills=[],
+            years=None,
+            salary=None,
+            expansion=False,
+            city="Bangalore, India",
+            role="Staff AI Engineer",
+        )
+        result = a.match(s, [], a.cfg0)
+        self.assertTrue(result["geo"])
+        self.assertFalse(result["eligible"])
+        self.assertEqual(result["points"][2], 0)
+
     def test_sender_lock(self):
         with patch.dict(os.environ, SELF_ONLY="1", OUTBOUND="approved"):
             with self.assertRaises(a.HTTPException):

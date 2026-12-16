@@ -626,7 +626,7 @@ def execute(db, action, i, p, user):
             check(boards, "Configure BOARDS to use Greenhouse")
             for board in list(boards)[:100]:
                 db.execute(
-                    "INSERT INTO jobs VALUES(NULL,?,'Queued',0,?) ON CONFLICT(board) DO UPDATE SET status='Queued',attempts=0 WHERE status='Failed'",
+                    "INSERT INTO jobs VALUES(NULL,?,'Queued',0,?) ON CONFLICT(board) DO UPDATE SET status='Queued',attempts=0 WHERE status IN ('Failed','Complete')",
                     (board, now()),
                 )
             detail = "Daily board checks enabled"
