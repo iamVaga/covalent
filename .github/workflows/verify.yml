@@ -30,6 +30,7 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:isolated-test-only@localhost:5432/postgres
       - run: docker build -t covalent .
       - run: |
-          docker run --rm -d -p 127.0.0.1:8000:8000 --name check covalent
-          curl --retry 10 --retry-connrefused --retry-delay 2 --fail http://127.0.0.1:8000/healthz
+          docker run -d -p 127.0.0.1:8000:8000 --name check covalent
+          trap "docker logs check" EXIT
+          curl --retry 12 --retry-all-errors --retry-delay 2 --fail http://127.0.0.1:8000/healthz
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api)" = 403

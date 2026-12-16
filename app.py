@@ -19,9 +19,14 @@ provider = Demo()
 accounts = json.loads(os.getenv("ACCOUNTS", "{}"))
 basic = HTTPBasic(auto_error=False)
 limits = {}
+PREVIEW = bool(os.getenv("VERCEL") and DEMO and not accounts)
+if PREVIEW:
+    DATA = Path("/tmp/covalent")
 
 
 def auth(request: Request, credentials=Depends(basic)):
+    if PREVIEW:
+        return request.state.workspace, "admin", "Demo operator"
     if accounts:
         key = ("login", request.client.host, int(time.time() / 60))
         check(limits.get(key, 0) < 30, "Login rate limit", 429)
@@ -230,6 +235,9 @@ async def lifespan(app):
                         "INSERT INTO jobs VALUES(NULL,?,'Queued',0,?) ON CONFLICT(board) DO NOTHING",
                         (board, now()),
                     )
+    if PREVIEW:
+        yield
+        return
     stop = threading.Event()
     threading.Thread(target=worker, args=(stop,), daemon=True).start()
     yield
@@ -241,6 +249,26 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 
 @app.middleware("http")
 async def security(req: Request, call_next):
+    if PREVIEW:
+        sid = req.cookies.get("cv_demo", "")
+        req.state.workspace = (
+            sid if re.fullmatch("[a-f0-9]{40}", sid) else secrets.token_hex(20)
+        )
+        if req.url.path.startswith("/api"):
+            if req.method == "POST" and (
+                req.url.path
+                in ["/api/student", "/api/resume", "/api/contact", "/api/company"]
+                or int(req.headers.get("content-length") or 0) > 12000
+            ):
+                return JSONResponse(
+                    {"detail": "Use synthetic records only in the hosted preview"}, 403
+                )
+            if not (DATA / ("demo-" + req.state.workspace + ".sqlite")).is_file():
+                files = sorted(
+                    DATA.glob("demo-*.sqlite"), key=lambda p: p.stat().st_mtime
+                )
+                if len(files) >= 80:
+                    return JSONResponse({"detail": "Preview capacity reached"}, 503)
     if len(limits) > 1000:
         old = [k for k in limits if k[-1] < int(time.time() / 60)]
         for k in old:
@@ -272,6 +300,15 @@ async def security(req: Request, call_next):
             },
             502,
         )
+    if PREVIEW and req.url.path == "/api":
+        r.set_cookie(
+            "cv_demo",
+            req.state.workspace,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            max_age=3600,
+        )
     r.headers.update(
         {
             "Cache-Control": "no-store",
@@ -298,6 +335,7 @@ def state(a=Depends(auth)):
         students = rows(db, "students")
         return dict(
             demo=DEMO,
+            preview=PREVIEW,
             office={}
             if DEMO or role != "admin"
             else dict(

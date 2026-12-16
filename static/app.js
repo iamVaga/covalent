@@ -210,7 +210,9 @@ function render() {
     ),
   ];
   const sub = [
-    "Your recruitment pipeline and priority actions at a glance.",
+    S.preview
+      ? "Synthetic data only. Changes can reset. Never enter personal information."
+      : "Your recruitment pipeline and priority actions at a glance.",
     "Track confirmed hiring and inferred opportunities.",
     "Review employer evidence, fit and relationship history.",
     "Professional contacts and verification status.",
