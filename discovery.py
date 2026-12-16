@@ -200,7 +200,7 @@ def planner(cfg, selected=None):
         if t not in sum(list(families.values()), [])
         and t not in sum(list(FAMILIES.values()), [])
     ]
-    if custom and not selected:
+    if custom and (not selected or "Additional cohort roles" in selected):
         groups["Additional cohort roles"] = custom
     return {
         k: list(dict.fromkeys(t.strip() for t in v if t.strip()))
@@ -614,11 +614,13 @@ def job_scores(x, cfg, students):
         else 1
         if x["years"] <= 2
         else 0.6,
-        1 if x.get("family") else 0.5,
+        1 if x.get("family") and x["family"] != "Other" else 0.5,
         None if pay is None else min(pay / max(cfg["low"], 1), 1),
-        int(x["expansion"]),
+        1 if x["expansion"] else None,
         (0.5 if score["geo"] else 0) + (0.5 if x.get("relationship") else 0),
-        int(bool(x.get("checked") and not x.get("blocked"))),
+        int(bool(x.get("checked") and not x.get("blocked")))
+        if x.get("email")
+        else None,
     ]
     points = [None if v is None else round(v * z, 1) for v, z in zip(ratios, w)]
     coverage = sum(v for v, t in zip(w, points) if t is not None)

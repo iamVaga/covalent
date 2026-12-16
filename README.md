@@ -1,4 +1,6 @@
-# COVALENT
+# COVALENT V2
+
+[Scanner and exports guide](V2.md) · [Investigation](AUDIT.md) · [Deployment](OPERATIONS.md)
 
 Discover demand. Build relationships. Create opportunities.
 

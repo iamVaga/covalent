@@ -262,6 +262,8 @@ I’m writing from {cfg["institution"]} about our {cfg["program"]} cohort. We co
 Best regards,
 Corporate Relations
 {cfg["institution"]}"""
+    if kind in ("Initial outreach", "Follow-up"):
+        body += "\n\nIf you prefer no further recruitment emails, please let us know."
     return dict(
         subject=f"{role} pathways at {name}"
         if not alt
@@ -312,6 +314,11 @@ def save_contact(db, c, p, t):
         "Use a named business contact on the employer domain",
     )
     url(p["reference"])
+    p.update(
+        verificationProvider="Manual",
+        verification="Verified" if p["checked"] else "Unverified",
+        verifiedAt=t if p["checked"] else "",
+    )
     p["checked"] = t[:10] if p["checked"] else ""
     db.execute(
         "INSERT INTO contacts VALUES(?,?,?) ON CONFLICT(company) DO UPDATE SET email=excluded.email,data=excluded.data",

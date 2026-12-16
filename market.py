@@ -1,6 +1,6 @@
 """Isolated read-only market feed. No access to institutional databases or OAuth."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from threading import Lock
 import time, re
 import research, discovery
@@ -61,8 +61,14 @@ def snapshot():
     global last, cache
     with lock:
         if cache is None or time.monotonic() - last > 3600:
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                results = dict(zip(BOARDS, pool.map(fetch, BOARDS)))
+            pool = ThreadPoolExecutor(max_workers=6)
+            pending = {board: pool.submit(fetch, board) for board in BOARDS}
+            done, _ = wait(pending.values(), timeout=18)
+            results = {
+                k: f.result() if f in done and not f.exception() else None
+                for k, f in pending.items()
+            }
+            pool.shutdown(wait=False, cancel_futures=True)
             items = [job for batch in results.values() if batch for job in batch]
             cache = dict(
                 retrieved=now(),

@@ -96,3 +96,39 @@ class MarketV2(unittest.TestCase):
 
     def test_formula(self):
         self.assertTrue(exports.safe(' =HYPERLINK("x")').startswith("'"))
+
+
+class Professional(unittest.TestCase):
+    def test_contact_status(self):
+        from unittest.mock import patch
+        import professional, os
+
+        with (
+            patch.dict(os.environ, HUNTER_API_KEY="fixture"),
+            patch.object(professional.httpx, "Client") as client,
+        ):
+            reply = client.return_value.__enter__.return_value.get.return_value
+            for code, status in [
+                ("accept_all", "Catch-all domain"),
+                ("invalid", "Invalid"),
+                ("valid", "Verified"),
+                ("unknown", "Unknown"),
+            ]:
+                reply.json.return_value = {"data": {"status": code}}
+                self.assertEqual(
+                    professional.hunter("vendor.example", "work@vendor.example"), status
+                )
+            reply.json.return_value = {
+                "data": {
+                    "emails": [
+                        dict(
+                            first_name="A",
+                            last_name="B",
+                            position="Campus recruiting",
+                            sources=[dict(uri="https://vendor.example/careers")],
+                            value="a@other.example",
+                        )
+                    ]
+                }
+            }
+            self.assertEqual(professional.hunter("vendor.example"), [])

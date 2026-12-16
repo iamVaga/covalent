@@ -242,9 +242,11 @@ def step(database, org, scheduled=False):
     if cp.get("success", "") > now(-1 / 24) and not run["refresh"]:
         status = "Cached"
         stats["matched"] = cp["matched"]
+        stats["qualified"] = cp.get("qualified", 0)
     else:
         try:
             local = cfg.copy()
+            local["roles"] = []
             local["scanner"] = {**opts, "taxonomy": d.planner(cfg, run["plan"])}
             signals = d.scan(k, m, local, stats, checkpoint=cp)
         except d.Budget:
@@ -270,7 +272,11 @@ def step(database, org, scheduled=False):
             try:
                 stats["subset"] = set(run["plan"]) != set(d.planner(cfg))
                 persist(db, k, m, cfg, signals, stats)
-                cp = dict(success=now(), matched=stats["matched"])
+                cp = dict(
+                    success=now(),
+                    matched=stats["matched"],
+                    qualified=stats["qualified"],
+                )
             except Exception as exc:
                 db.execute("ROLLBACK TO SAVEPOINT source_write")
                 status = "Failed"

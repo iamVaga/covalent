@@ -1,3 +1,4 @@
+import professional
 import discovery, scanner, exports
 import routes, live, integrations as io, research, httpx, market
 from storage import Postgres
@@ -399,6 +400,7 @@ def state(a=Depends(auth)):
         students = rows(db, "students")
         snapshot = dict(
             exportNames=list(exports.COLUMNS),
+            hunter=not DEMO and role == "admin" and professional.enabled(),
             demo=DEMO,
             preview=PREVIEW,
             office={}
@@ -443,7 +445,12 @@ def state(a=Depends(auth)):
                 for k in ["drafts", "responses", "meetings", "jobs", "suppression"]
             },
         )
-        return discovery.enrich(db, snapshot, students)
+        discovery.enrich(db, snapshot, students)
+        if len(snapshot["evidence"]) > 150:
+            snapshot["evidence"] = [
+                r for r in snapshot["evidence"] if r["kind"] != "Open roles"
+            ]
+        return snapshot
 
 
 class Action(BaseModel):
@@ -618,7 +625,7 @@ def execute(db, action, i, p, user):
                     ),
                 ),
             )
-            detail = ", ".join(found)
+            detail = str(len(found)) + " verified skills"
         elif action == "remove":
             db.execute("DELETE FROM students WHERE id=?", (i,))
         else:
@@ -906,6 +913,16 @@ def execute(db, action, i, p, user):
 
 
 routes.register(app, auth, database, execute, lambda: DEMO, accounts)
+
+
+@app.post("/v2/contact/{action}")
+def professional_lookup(action: str, b: Action, a=Depends(auth)):
+    check(
+        not DEMO and a[1] == "admin" and b.data.get("authorized") is True,
+        "Administrator authorization required",
+        403,
+    )
+    return professional.query(database, a[0], a[2], b.id, action)
 
 
 @app.post("/v2/scan/{cmd}")

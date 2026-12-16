@@ -216,7 +216,7 @@ function render() {
     (S.preview ? btn("market", "Live research", "radio") : "") +
       btn(
         "discover",
-        S.preview ? "Simulate discovery" : "Run discovery",
+        S.demo ? "Simulate discovery" : "Market scanner",
         "scan-line",
         "primary",
       ),
@@ -625,7 +625,10 @@ function evidence(x) {
   return `<div class="stack"><div class="flex wrap">${tag(!x.current ? "Expired" : x.explicit ? "Confirmed demand" : "Inferred demand", x.current && x.explicit ? "green" : "orange")}${tag(x.confidence + "% confidence")}${score(x)}</div><div class="quote">${e(x.evidence)}</div>${source(x)}${(
     S.evidence || []
   )
-    .filter((y) => y.company === x.id && y.source !== x.source)
+    .filter(
+      (y) =>
+        y.company === x.id && y.source !== x.source && y.kind !== "Open roles",
+    )
     .map((y) =>
       item(
         tag(y.kind) +
@@ -1574,6 +1577,7 @@ function modal(a, i) {
   }
 }
 async function submit(a, i, p = {}) {
+  if (a === "discover" && !S.demo) return go(12);
   if (
     ["remove", "purge", "reject", "send"].includes(a) &&
     !confirm(
@@ -1591,19 +1595,6 @@ async function submit(a, i, p = {}) {
   )
     return;
   let message = await api(a, i, p);
-  if (a === "discover" && !S.demo) {
-    let count = Math.min(10, Math.max(1, S.jobs.length));
-    for (let j = 0; j < count; j++) {
-      toast("Checking employer sources · " + (j + 1) + " / " + count);
-      const r = await fetch("/tasks/step", {
-        method: "POST",
-        headers: { "X-Covalent": "1" },
-        body: "{}",
-      });
-      if (!r.ok) throw Error("Research worker unavailable");
-    }
-    message = "Research cycle complete. See Agent Activity for results.";
-  }
   await load();
   dialog.close();
   render();
@@ -1917,7 +1908,7 @@ function matrix(cols, rows, placeholder) {
 }
 function dossier(x) {
   return pad(
-    `<b>${x.openCount} active vacancies</b><p>${e(x.jobTitles.join(" · ") || "No current titles")}</p>${btn("v2jobs", "Inspect jobs", "briefcase-business", "", x.id)}<p>Stakeholder relevance ${x.relevance}/100 · Readiness ${x.readiness}/100</p>${e([x.division, x.seniority].filter(Boolean).join(" · "))}${x.profile ? source(x, x.profile) : ""}`,
+    `<b>${x.openCount} active vacancies</b><p>Employer score ${x.employerScore} · Best active opportunity, with the current signal as fallback. Readiness combines 65% employer score with 35% stakeholder relevance and requires a current signal and unrestricted verified contact.</p><p>${e(x.jobTitles.join(" · ") || "No current titles")}</p>${btn("v2jobs", "Inspect jobs", "briefcase-business", "", x.id)}<p>Stakeholder relevance ${x.relevance}/100 · Readiness ${x.readiness}/100</p>${e([x.division, x.seniority].filter(Boolean).join(" · "))}${x.profile ? source(x, x.profile) : ""}<p>${e(x.verificationProvider || "Manual review")} · ${e(x.verification || "Unverified")} ${e(x.verifiedAt)}</p>${S.hunter ? btn("v2directory", "Find recruiting leads", "search", "", x.id) + (x.email ? btn("v2verify", "Verify email", "badge-check", "", x.id) : "") : ""}<p>Check university relations, the official careers page or an authorized professional network. Confirm the person’s recruiting role and business address before outreach.</p>`,
   );
 }
 function scanView() {
@@ -1995,6 +1986,21 @@ function jobsView() {
     return (
       (!filters.company || filters.company === j.company) &&
       q.includes((filters.q || "").toLowerCase()) &&
+      (!filters.provider ||
+        filters.provider === "All platforms" ||
+        j.provider === filters.provider) &&
+      (!filters.pay ||
+        filters.pay === "Any pay" ||
+        (filters.pay === "Unknown pay"
+          ? j.salary == null
+          : filters.pay === "Published only"
+            ? j.salary != null
+            : j.salary == null || (j.upper || j.salary) >= C.low)) &&
+      (!filters.years ||
+        filters.years === "Any experience" ||
+        (filters.years === "Unknown experience"
+          ? j.years == null
+          : j.years != null && j.years <= Number(filters.years[0]))) &&
       (!filters.family ||
         filters.family === "All families" ||
         filters.family === j.family) &&
@@ -2018,12 +2024,16 @@ function jobsView() {
       (b.published || b.stamp).localeCompare(a.published || a.stamp),
     );
   if (filters.order === "Score") jobs.sort((a, b) => b.total - a.total);
+  if (filters.order === "Highest pay")
+    jobs.sort(
+      (a, b) => (b.upper || b.salary || 0) - (a.upper || a.salary || 0),
+    );
   lastFilter = { jobs: jobs.map((j) => j.jid) };
   let sel = (k, a) =>
     `<select aria-label="${k}" data-job="${k}">${options(a, filters[k])}</select>`;
   return panel(
     jobs.length + " vacancies",
-    `<div class="tools wrap"><input id="jq" placeholder="Title, employer, skill or location" value="${e(filters.q)}">${sel("family", ["All families", ...unique(S.listings.map((j) => j.family))])}${sel("region", ["All locations", "Target locations", ...unique(S.listings.map((j) => j.city)).sort()])}${sel("status", ["Active", "Cohort matches", "Eligible or unknown", "All statuses", "Expired", "Unavailable"])}${sel("order", ["Recommended", "Newest", "Score"])}${btn("nav", "Reset", "", "", 13)}</div>` +
+    `<div class="tools wrap"><input id="jq" placeholder="Title, employer, skill or location" value="${e(filters.q)}">${sel("family", ["All families", ...unique(S.listings.map((j) => j.family))])}${sel("region", ["All locations", "Target locations", ...unique(S.listings.map((j) => j.city)).sort()])}${sel("status", ["Active", "Cohort matches", "Eligible or unknown", "All statuses", "Expired", "Unavailable"])}${sel("provider", ["All platforms", ...unique(S.listings.map((j) => j.provider))])}${sel("years", ["Any experience", "0 years", "1 year or less", "2 years or less", "3 years or less", "4 years or less", "Unknown experience"])}${sel("pay", ["Any pay", "Published only", "Minimum CTC or unknown", "Unknown pay"])}${sel("order", ["Recommended", "Newest", "Score", "Highest pay"])}${btn("nav", "Reset", "", "", 13)}</div>` +
       matrix(
         [
           "Vacancy",
@@ -2092,7 +2102,7 @@ function startups() {
         matrix(
           ["Company", "Batch", "Location", "Industry", "Evidence"],
           S.portfolio.map((p) => [
-            source(p, p.website),
+            "<b>" + e(p.name) + "</b><br>" + source(p, p.website),
             e(p.batch),
             e(p.city),
             e(p.industry),
@@ -2152,6 +2162,14 @@ function providerView() {
         ),
       )) +
     panel(
+      "Professional contacts",
+      pad(
+        S.hunter
+          ? "Hunter · Licensed directory and verification available with administrator confirmation."
+          : "Hunter disabled · Record sourced business contacts manually. Commercial enrichment and automated LinkedIn collection are inactive.",
+      ),
+    ) +
+    panel(
       "Configured public sources",
       matrix(
         ["Employer", "Adapter", "Latest result"],
@@ -2194,11 +2212,11 @@ function rules() {
     )}</div>${S.preview ? "Preview settings are read-only" : btn("v2save", "Save settings", "check", "primary")}`,
   );
 }
-async function vpost(path, data = {}) {
+async function vpost(path, data = {}, id = 0) {
   let r = await fetch("/v2/" + path, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Covalent": "1" },
-    body: JSON.stringify({ data }),
+    body: JSON.stringify({ data, id }),
   });
   if (!r.ok) throw Error((await r.json()).detail || "Request failed");
   if (!path.startsWith("download/")) return r.json();
@@ -2209,6 +2227,45 @@ async function vpost(path, data = {}) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 async function handleV2(a, i) {
+  if (["v2verify", "v2directory"].includes(a)) {
+    const verify = a === "v2verify";
+    if (
+      !confirm(
+        "Authorize one potentially billable Hunter lookup for this employer’s " +
+          (verify ? "business email" : "domain") +
+          "?",
+      )
+    )
+      return;
+    let result = await vpost("contact/" + a.slice(2), { authorized: true }, i);
+    if (verify) {
+      await load();
+      render();
+      openCompany(i);
+      return toast(result);
+    }
+    show(
+      "Recruiting leads · unverified",
+      result.length
+        ? result
+            .map((r) =>
+              item(
+                "<b>" +
+                  e(r.person) +
+                  " · " +
+                  e(r.title) +
+                  "</b><p>" +
+                  e(r.email) +
+                  "</p>" +
+                  source(r),
+              ),
+            )
+            .join("") +
+            btn("contact", "Record a reviewed source", "contact", "", i)
+        : empty("No sourced professional contacts returned."),
+    );
+    return;
+  }
   if (a === "v2pulse")
     return i === 99 ? go(13, { status: "Cohort matches" }) : go(i);
   if (a === "v2job") return jobDetail(S.listings[i]);
